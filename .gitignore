@@ -1,0 +1,43 @@
+# 构建产物
+build/
+out/
+.gradle/
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# 密钥 / 本地配置
+.env
+.env.*
+*.local
+secrets.properties
+keystore.properties
+*.jks
+*.keystore
+
+# 日志 / 临时文件
+*.log
+tmp/
+.tmp/
+_tmp_*
+
+# 本地数据（记忆库、探测数据、备份）
+.dsh-meow/
+tomatodo-probe/
+android-probe/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+backup/
+
+# 系统
+.DS_Store
+Thumbs.db
