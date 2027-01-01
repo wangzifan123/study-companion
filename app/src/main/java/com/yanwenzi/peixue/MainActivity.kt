@@ -5,7 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.remember
-import com.yanwenzi.peixue.data.fake.FakeAppContainer
+import com.yanwenzi.peixue.service.PeixueGraph
 import com.yanwenzi.peixue.ui.navigation.PeixueApp
 import com.yanwenzi.peixue.ui.theme.PeixueTheme
 
@@ -15,8 +15,8 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             PeixueTheme {
-                val container = remember { FakeAppContainer() }
-                PeixueApp(container.repositories)
+                val graph = remember { PeixueGraph.get(applicationContext) }
+                PeixueApp(graph.repositories)
             }
         }
     }
