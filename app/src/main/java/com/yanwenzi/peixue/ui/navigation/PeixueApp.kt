@@ -176,6 +176,7 @@ fun PeixueApp(repositories: AppRepositories) {
                     onCreateCustomPersona = { navController.navigate(CUSTOM_PERSONA_NEW_ROUTE) },
                     snackbarHostState = snackbarHostState,
                     modifier = tabModifier,
+                    onExit = { navController.popBackStack() },
                 )
             }
             composable(PERSONA_DETAIL_ROUTE) { entry ->

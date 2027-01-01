@@ -28,6 +28,8 @@ data class OnboardingUiState(
     val availableModels: List<String> = emptyList(),
     val isFetchingModels: Boolean = false,
     val modelFetchMessage: String? = null,
+    /** true 表示已经完成过引导，这次是从设置里「重新走一遍」进来的，可以随时退出。 */
+    val isReplay: Boolean = false,
     override val isLoading: Boolean = false,
     override val errorMessage: String? = null,
 ) : ScreenUiState {

@@ -31,6 +31,7 @@ class UiStateTest {
         assertTrue(base.copy(step = 1, selectedPersonaId = "persona-friend").canContinue)
 
         assertTrue(base.copy(step = 2).canContinue)
+        assertFalse(base.isReplay)
 
         assertFalse(base.copy(step = 3).canContinue)
         assertTrue(

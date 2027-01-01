@@ -153,6 +153,54 @@ class ViewModelTest {
     }
 
     @Test
+    fun `onboarding starts from step one on a fresh install and finishes the flow`() = vmTest {
+        val container = FakeAppContainer(today = LocalDate.now(), now = Instant.now(), onboardingCompleted = false)
+        val viewModel = OnboardingViewModel(container.repositories)
+
+        val start = viewModel.state.first { !it.isLoading }
+        assertEquals(0, start.step)
+        assertFalse(start.isReplay)
+        assertTrue(start.canContinue)
+
+        viewModel.next()
+        advanceUntilIdle()
+        assertEquals(1, viewModel.state.first { it.step == 1 }.step)
+        assertFalse(container.repositories.settings.getSettings().onboarding.completed)
+
+        viewModel.selectPersona("persona-mentor")
+        viewModel.next()
+        advanceUntilIdle()
+        viewModel.next()
+        advanceUntilIdle()
+        assertEquals(3, viewModel.state.first { it.step == 3 && !it.isLoading }.step)
+
+        var done = false
+        viewModel.finish { done = true }
+        advanceUntilIdle()
+        assertTrue(done)
+        val settings = container.repositories.settings.getSettings()
+        assertEquals(3, settings.onboarding.currentStep)
+        assertTrue(settings.onboarding.completed)
+        assertEquals("persona-mentor", settings.activePersonaId)
+    }
+
+    @Test
+    fun `replaying onboarding from settings starts at step one and can be left any time`() = vmTest {
+        val container = container() // 默认已完成引导
+        val viewModel = OnboardingViewModel(container.repositories)
+
+        val start = viewModel.state.first { !it.isLoading }
+        assertEquals(0, start.step)
+        assertTrue(start.isReplay)
+
+        viewModel.next()
+        advanceUntilIdle()
+        assertEquals(1, viewModel.state.first { it.step == 1 }.step)
+        // 重走期间 completed 保持为 true，中途退出不会被强制弹回引导页。
+        assertTrue(container.repositories.settings.getSettings().onboarding.completed)
+    }
+
+    @Test
     fun `contacts can change and reset a persona avatar`() = vmTest {
         val container = container()
         val viewModel = ContactsViewModel(container.repositories)

@@ -43,11 +43,15 @@ class OnboardingViewModel(
             runCatching {
                 val settings = repositories.settings.getSettings()
                 val personas = repositories.persona.observePersonas().first()
+                // 已经完成过引导（从设置里「重新走一遍」进来）：从第 ① 步重新开始，并且随时可以退出。
+                val replay = settings.onboarding.completed
+                val presetId = API_PROVIDER_PRESETS
+                    .firstOrNull { it.baseUrl.trimEnd('/') == settings.api.baseUrl.trimEnd('/') }?.id
                 local.value = OnboardingUiState(
-                    step = settings.onboarding.currentStep.coerceIn(0, 3),
+                    step = if (replay) 0 else settings.onboarding.currentStep.coerceIn(0, 3),
                     api = settings.api,
-                    presetId = API_PROVIDER_PRESETS
-                        .firstOrNull { it.baseUrl.trimEnd('/') == settings.api.baseUrl.trimEnd('/') }?.id,
+                    presetId = presetId,
+                    isReplay = replay,
                     personas = personas,
                     selectedPersonaId = settings.activePersonaId ?: personas.firstOrNull()?.id,
                     profile = settings.studyProfile,
@@ -55,7 +59,9 @@ class OnboardingViewModel(
                     postNotificationsGranted = permissionInspector?.postNotificationsGranted() ?: false,
                 )
                 if (local.value.step == 2) refreshPermissions(probeRoot = true)
-                if (local.value.step == 0 && settings.api.baseUrl.isNotBlank()) fetchModels()
+                // 只有存过真实凭据（有 Key 或命中预设）才自动拉模型，避免对占位地址发无谓请求。
+                val hasCredentials = settings.api.apiKey.isNotBlank() || presetId != null
+                if (local.value.step == 0 && settings.api.baseUrl.isNotBlank() && hasCredentials) fetchModels()
             }.onFailure { error ->
                 local.update { it.copy(isLoading = false, errorMessage = error.message) }
             }
@@ -159,9 +165,11 @@ class OnboardingViewModel(
     fun goToStep(step: Int) {
         val target = step.coerceIn(0, 3)
         val leavingApiStep = local.value.step == 0 && target != 0
+        // 重走引导时不把 completed 改回 false，否则中途退出会被强制弹回引导页。
+        val keepCompleted = local.value.isReplay
         local.update { it.copy(step = target, errorMessage = null) }
         viewModelScope.launch {
-            runCatching { repositories.settings.updateOnboarding(OnboardingProgress(target, completed = false)) }
+            runCatching { repositories.settings.updateOnboarding(OnboardingProgress(target, completed = keepCompleted)) }
                 .onFailure { error -> local.update { it.copy(errorMessage = error.message) } }
         }
         if (leavingApiStep) persistProvider()

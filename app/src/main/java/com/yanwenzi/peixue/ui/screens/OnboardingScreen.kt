@@ -80,15 +80,27 @@ fun OnboardingScreen(
     onOpenAppNotificationSettings: () -> Unit = {},
     onCreateCustomPersona: () -> Unit = {},
     onFinish: () -> Unit = {},
+    onExit: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier.fillMaxSize().padding(20.dp)) {
-        Text("第一次，先认识一下", style = MaterialTheme.typography.headlineMedium)
-        Text(
-            "第 ${state.step + 1} / ${state.stepCount} 步 · 中断后可以从这一步继续",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("第一次，先认识一下", style = MaterialTheme.typography.headlineMedium)
+                Text(
+                    if (state.isReplay) {
+                        "第 ${state.step + 1} / ${state.stepCount} 步 · 重新走一遍，现有数据不受影响"
+                    } else {
+                        "第 ${state.step + 1} / ${state.stepCount} 步 · 中断后可以从这一步继续"
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (state.isReplay) {
+                TextButton(onClick = onExit) { Text("退出") }
+            }
+        }
         LinearProgressIndicator(
             progress = { (state.step + 1) / state.stepCount.toFloat() },
             modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
@@ -497,6 +509,7 @@ fun OnboardingRoute(
     onCreateCustomPersona: () -> Unit,
     snackbarHostState: SnackbarHostState,
     modifier: Modifier = Modifier,
+    onExit: () -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -528,6 +541,7 @@ fun OnboardingRoute(
         },
         onCreateCustomPersona = onCreateCustomPersona,
         onFinish = { viewModel.finish(onDone) },
+        onExit = onExit,
         modifier = modifier,
     )
 }
