@@ -19,6 +19,7 @@ out/
 *.local
 secrets.properties
 keystore.properties
+local.properties
 *.jks
 *.keystore
 
