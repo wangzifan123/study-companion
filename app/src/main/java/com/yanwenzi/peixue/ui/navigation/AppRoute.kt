@@ -8,6 +8,8 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.ui.graphics.vector.ImageVector
 
 const val PERSONA_DETAIL_ROUTE = "persona/{personaId}/{tab}"
+const val CUSTOM_PERSONA_NEW_ROUTE = "custom-persona"
+const val CUSTOM_PERSONA_EDIT_ROUTE = "custom-persona/{personaId}"
 
 sealed class AppRoute(val route: String) {
     data object Onboarding : AppRoute("onboarding")
@@ -18,6 +20,7 @@ sealed class AppRoute(val route: String) {
 
     companion object {
         fun persona(personaId: String, tab: PersonaTab = PersonaTab.PROFILE) = "persona/$personaId/${tab.route}"
+        fun customPersonaEdit(personaId: String) = "custom-persona/$personaId"
     }
 }
 

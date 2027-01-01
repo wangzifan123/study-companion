@@ -1,0 +1,174 @@
+package com.yanwenzi.peixue.ui.viewmodel
+
+import com.yanwenzi.peixue.data.fake.FakeAppContainer
+import com.yanwenzi.peixue.domain.model.Attachment
+import com.yanwenzi.peixue.domain.model.ExpressionReviewAction
+import com.yanwenzi.peixue.domain.model.ExpressionRuleState
+import com.yanwenzi.peixue.domain.model.MemoryLevel
+import com.yanwenzi.peixue.domain.model.TaskStatus
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.TestCoroutineScheduler
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import java.time.Instant
+import java.time.LocalDate
+
+/**
+ * ViewModel 与契约自带的 Fake 仓库联动：验证界面动作确实落到仓库上，
+ * 且不写死任何假数据（F5 / F8）。
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class ViewModelTest {
+
+    private val scheduler = TestCoroutineScheduler()
+    private val mainDispatcher = UnconfinedTestDispatcher(scheduler)
+
+    /** Main 必须在 ViewModel 创建之前就位：viewModelScope 会缓存 Dispatchers.Main.immediate。 */
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(mainDispatcher)
+    }
+
+    @After
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
+
+    private fun vmTest(block: suspend TestScope.() -> Unit) = runTest(mainDispatcher) { block() }
+
+    private fun container() = FakeAppContainer(today = LocalDate.now(), now = Instant.now())
+
+    @Test
+    fun `chat sends a message and clears the draft`() = vmTest {
+        val container = container()
+        val viewModel = ChatViewModel(container.repositories)
+        val before = container.repositories.chat.observeMessages().first().size
+
+        viewModel.onDraftChange("我有点学不动了")
+        viewModel.send()
+        advanceUntilIdle()
+
+        val messages = container.repositories.chat.observeMessages().first()
+        assertEquals(before + 2, messages.size)
+        assertEquals("", viewModel.draft.value)
+        val state = viewModel.state.first { it.messages.size == before + 2 && !it.isSending }
+        assertNull(state.errorMessage)
+    }
+
+    @Test
+    fun `chat keeps pending attachments until they are removed or sent`() = vmTest {
+        val viewModel = ChatViewModel(container().repositories)
+        viewModel.addAttachment(
+            Attachment.TextFile("att-1", "笔记.md", "text/markdown", "content://demo", "# 笔记"),
+        )
+
+        assertEquals(1, viewModel.state.first { it.pendingAttachments.isNotEmpty() }.pendingAttachments.size)
+
+        viewModel.removeAttachment("att-1")
+        assertTrue(viewModel.state.first { it.pendingAttachments.isEmpty() }.pendingAttachments.isEmpty())
+    }
+
+    @Test
+    fun `message screen toggles a task and adds a manual one`() = vmTest {
+        val container = container()
+        val viewModel = MessageViewModel(container.repositories)
+        val today = LocalDate.now()
+
+        val task = container.repositories.task.observeTasksForDate(today).first().first { it.id == "task-3" }
+        viewModel.toggleTask(task)
+        advanceUntilIdle()
+        val toggled = container.repositories.task.observeTasksForDate(today).first().first { it.id == "task-3" }
+        assertEquals(TaskStatus.DONE, toggled.status)
+
+        val before = container.repositories.task.observeTasksForDate(today).first().size
+        viewModel.addTask("整理错题本", 20)
+        advanceUntilIdle()
+        val tasks = container.repositories.task.observeTasksForDate(today).first()
+        assertEquals(before + 1, tasks.size)
+        assertTrue(tasks.any { it.title == "整理错题本" && it.estimatedMinutes == 20 })
+    }
+
+    @Test
+    fun `contacts activate switches persona without touching chat history`() = vmTest {
+        val container = container()
+        val viewModel = ContactsViewModel(container.repositories)
+        val history = container.repositories.chat.observeMessages().first()
+
+        viewModel.activate("persona-mentor")
+        advanceUntilIdle()
+
+        val state = viewModel.state.first { it.activePersonaId == "persona-mentor" }
+        assertEquals("persona-mentor", state.activePersonaId)
+        assertEquals(history, container.repositories.chat.observeMessages().first())
+    }
+
+    @Test
+    fun `persona detail reviews an expression rule and adds a memory`() = vmTest {
+        val container = container()
+        val viewModel = PersonaDetailViewModel(container.repositories, "persona-friend")
+
+        viewModel.reviewRule("rule-1", ExpressionReviewAction.ADOPT)
+        advanceUntilIdle()
+        assertEquals(ExpressionRuleState.ADOPTED, container.repositories.expression.getRule("rule-1")?.state)
+
+        val before = container.repositories.memory.observeMemories().first().size
+        viewModel.addMemory("英语更适合 25 分钟短轮次", listOf("英语"), MemoryLevel.STABLE, 0.7f)
+        advanceUntilIdle()
+        val memories = container.repositories.memory.observeMemories().first()
+        assertEquals(before + 1, memories.size)
+        assertTrue(memories.any { it.content == "英语更适合 25 分钟短轮次" })
+    }
+
+    @Test
+    fun `custom persona saves a new draft`() = vmTest {
+        val container = container()
+        val viewModel = CustomPersonaViewModel(container.repositories)
+        viewModel.state.first { it.draft != null }
+
+        viewModel.updateDraft { it.copy(name = "阿栀", systemPrompt = "你是阿栀，一位耐心的同桌。") }
+        viewModel.setStep(2)
+        var savedId: String? = null
+        viewModel.save { id -> savedId = id }
+        advanceUntilIdle()
+
+        assertNotNull(savedId)
+        val personas = container.repositories.persona.observePersonas().first()
+        assertTrue(personas.any { it.id == savedId && it.name == "阿栀" && !it.isPreset })
+    }
+
+    @Test
+    fun `settings backup restores data after clearing`() = vmTest {
+        val container = container()
+        val viewModel = SettingsViewModel(container.repositories, null)
+
+        var json = ""
+        viewModel.exportBackup { text -> json = text }
+        advanceUntilIdle()
+        assertTrue(json.contains("peixue-backup"))
+
+        val memoriesBefore = container.repositories.memory.observeMemories().first().size
+        viewModel.clearAllData()
+        advanceUntilIdle()
+        assertTrue(container.repositories.memory.observeMemories().first().isEmpty())
+
+        viewModel.importBackup(json)
+        advanceUntilIdle()
+        assertEquals(memoriesBefore, container.repositories.memory.observeMemories().first().size)
+        val state = viewModel.state.first { it.backupMessage?.contains("已导入") == true }
+        assertFalse(state.isBackupBusy)
+    }
+}
