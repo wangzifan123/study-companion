@@ -4,12 +4,9 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
+import androidx.compose.runtime.remember
+import com.yanwenzi.peixue.data.fake.FakeAppContainer
+import com.yanwenzi.peixue.ui.navigation.PeixueApp
 import com.yanwenzi.peixue.ui.theme.PeixueTheme
 
 class MainActivity : ComponentActivity() {
@@ -18,9 +15,8 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             PeixueTheme {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(text = "共享契约已就绪", style = MaterialTheme.typography.headlineSmall)
-                }
+                val container = remember { FakeAppContainer() }
+                PeixueApp(container.repositories)
             }
         }
     }
