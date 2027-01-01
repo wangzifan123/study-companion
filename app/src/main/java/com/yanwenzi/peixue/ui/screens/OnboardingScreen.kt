@@ -3,6 +3,8 @@ package com.yanwenzi.peixue.ui.screens
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -29,6 +31,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,6 +39,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.yanwenzi.peixue.domain.model.ApiSettings
 import com.yanwenzi.peixue.domain.model.StudyProfile
@@ -45,8 +50,11 @@ import com.yanwenzi.peixue.ui.components.PersonaAvatar
 import com.yanwenzi.peixue.ui.components.ScreenStatus
 import com.yanwenzi.peixue.ui.components.TagChip
 import com.yanwenzi.peixue.ui.state.OnboardingUiState
+import com.yanwenzi.peixue.ui.system.API_PROVIDER_PRESETS
 import com.yanwenzi.peixue.ui.system.PermissionInspector
+import com.yanwenzi.peixue.ui.system.presetById
 import com.yanwenzi.peixue.ui.viewmodel.OnboardingViewModel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private val EDUCATION_LEVELS = listOf("小学", "初中", "高中", "大学", "其他")
@@ -60,6 +68,8 @@ private val SUBJECT_SUGGESTIONS = listOf("数学", "英语", "语文", "物理",
 fun OnboardingScreen(
     state: OnboardingUiState,
     onApiChange: (ApiSettings) -> Unit = {},
+    onApplyPreset: (String) -> Unit = {},
+    onFetchModels: () -> Unit = {},
     onTestApi: () -> Unit = {},
     onSelectPersona: (String) -> Unit = {},
     onProfileChange: (StudyProfile) -> Unit = {},
@@ -86,7 +96,7 @@ fun OnboardingScreen(
         ScreenStatus(state, onRetry = null)
         Box(Modifier.weight(1f)) {
             when (state.step) {
-                0 -> ApiStep(state, onApiChange, onTestApi)
+                0 -> ApiStep(state, onApiChange, onApplyPreset, onFetchModels, onTestApi)
                 1 -> PersonaStep(state, onSelectPersona, onCreateCustomPersona)
                 2 -> PermissionStep(
                     state = state,
@@ -111,14 +121,28 @@ fun OnboardingScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ApiStep(
     state: OnboardingUiState,
     onApiChange: (ApiSettings) -> Unit,
+    onApplyPreset: (String) -> Unit,
+    onFetchModels: () -> Unit,
     onTestApi: () -> Unit,
 ) {
     var showKey by remember { mutableStateOf(false) }
     val api = state.api
+    val preset = presetById(state.presetId)
+
+    // 地址或密钥填好后自动拉一次模型列表（防抖 600ms）。
+    LaunchedEffect(api.baseUrl, api.apiKey) {
+        val needsKey = preset?.requiresKey ?: true
+        if (api.baseUrl.startsWith("http") && (!needsKey || api.apiKey.isNotBlank())) {
+            delay(600)
+            onFetchModels()
+        }
+    }
+
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { Text("① 配置 AI 接口", style = MaterialTheme.typography.titleLarge) }
         item {
@@ -127,6 +151,23 @@ private fun ApiStep(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("常用接口（点一下自动填地址）", style = MaterialTheme.typography.titleSmall)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    API_PROVIDER_PRESETS.forEach { item ->
+                        TagChip(
+                            item.name,
+                            selected = item.id == state.presetId,
+                            onClick = { onApplyPreset(item.id) },
+                        )
+                    }
+                }
+            }
         }
         item {
             OutlinedTextField(
@@ -143,6 +184,7 @@ private fun ApiStep(
                 value = api.apiKey,
                 onValueChange = { onApiChange(api.copy(apiKey = it)) },
                 label = { Text("API Key") },
+                placeholder = { Text(preset?.keyHint ?: "在供应商控制台创建") },
                 singleLine = true,
                 visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
                 trailingIcon = {
@@ -155,10 +197,67 @@ private fun ApiStep(
             OutlinedTextField(
                 value = api.model,
                 onValueChange = { onApiChange(api.copy(model = it)) },
-                label = { Text("模型名") },
+                label = { Text("模型") },
+                placeholder = { Text("填好地址和密钥后自动拉取，也可以手动写") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
+        }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = onFetchModels,
+                    enabled = !state.isFetchingModels && api.baseUrl.isNotBlank(),
+                    modifier = Modifier.weight(1f),
+                ) { Text(if (state.isFetchingModels) "获取中…" else "获取模型") }
+                OutlinedButton(
+                    onClick = onTestApi,
+                    enabled = !state.isTestingApi && api.baseUrl.isNotBlank(),
+                    modifier = Modifier.weight(1f),
+                ) { Text(if (state.isTestingApi) "测试中…" else "测试连接") }
+            }
+        }
+        state.modelFetchMessage?.let { message ->
+            item {
+                InfoBanner(
+                    message,
+                    tone = if (state.availableModels.isEmpty() && !state.isFetchingModels) {
+                        BannerTone.WARNING
+                    } else {
+                        BannerTone.INFO
+                    },
+                )
+            }
+        }
+        state.apiTestMessage?.let { message ->
+            item {
+                InfoBanner(
+                    message,
+                    tone = if (state.apiTestPassed == true) BannerTone.INFO else BannerTone.ERROR,
+                )
+            }
+        }
+        if (state.availableModels.isNotEmpty()) {
+            item {
+                Text(
+                    "可选模型（${state.availableModels.size}）",
+                    style = MaterialTheme.typography.titleSmall,
+                )
+            }
+            item {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    state.availableModels.take(60).forEach { model ->
+                        TagChip(
+                            model,
+                            selected = model == api.model,
+                            onClick = { onApiChange(api.copy(model = model)) },
+                        )
+                    }
+                }
+            }
         }
         item {
             OutlinedTextField(
@@ -168,21 +267,6 @@ private fun ApiStep(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
-        }
-        item {
-            OutlinedButton(
-                onClick = onTestApi,
-                enabled = !state.isTestingApi && api.baseUrl.isNotBlank() && api.apiKey.isNotBlank(),
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text(if (state.isTestingApi) "测试中…" else "测试连接") }
-        }
-        state.apiTestMessage?.let { message ->
-            item {
-                InfoBanner(
-                    message,
-                    tone = if (state.apiTestPassed == true) BannerTone.INFO else BannerTone.ERROR,
-                )
-            }
         }
     }
 }
@@ -250,6 +334,7 @@ private fun PermissionStep(
         item {
             OnboardingPermissionRow(
                 title = "Root 只读授权",
+                description = "只读复制番茄ToDo 数据库，不写回",
                 granted = state.rootGranted,
                 actionLabel = "检测并授权",
                 onAction = onProbeRoot,
@@ -258,6 +343,7 @@ private fun PermissionStep(
         item {
             OnboardingPermissionRow(
                 title = "通知使用权",
+                description = "监听番茄ToDo 的计时通知",
                 granted = state.notificationAccessGranted,
                 actionLabel = "去系统设置",
                 onAction = onOpenNotificationListenerSettings,
@@ -266,6 +352,7 @@ private fun PermissionStep(
         item {
             OnboardingPermissionRow(
                 title = "通知权限",
+                description = "用于探班提醒",
                 granted = state.postNotificationsGranted,
                 actionLabel = "去系统设置",
                 onAction = onOpenAppNotificationSettings,
@@ -280,6 +367,7 @@ private fun PermissionStep(
 @Composable
 private fun OnboardingPermissionRow(
     title: String,
+    description: String,
     granted: Boolean,
     actionLabel: String,
     onAction: () -> Unit,
@@ -288,12 +376,16 @@ private fun OnboardingPermissionRow(
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
             Text(
-                if (granted) "已开启" else "未开启",
+                description,
                 style = MaterialTheme.typography.bodySmall,
-                color = if (granted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        TextButton(onClick = onAction) { Text(actionLabel) }
+        if (granted) {
+            TagChip("已获取", selected = true)
+        } else {
+            TextButton(onClick = onAction) { Text(actionLabel) }
+        }
     }
 }
 
@@ -411,9 +503,15 @@ fun OnboardingRoute(
     val scope = rememberCoroutineScope()
     val inspector = remember { PermissionInspector(context) }
 
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        viewModel.refreshPermissions(probeRoot = false)
+    }
+
     OnboardingScreen(
         state = state,
         onApiChange = viewModel::updateApi,
+        onApplyPreset = viewModel::applyPreset,
+        onFetchModels = viewModel::fetchModels,
         onTestApi = viewModel::testApi,
         onSelectPersona = viewModel::selectPersona,
         onProfileChange = viewModel::updateProfile,

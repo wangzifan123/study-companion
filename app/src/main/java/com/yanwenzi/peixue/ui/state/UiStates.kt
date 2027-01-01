@@ -1,6 +1,7 @@
 package com.yanwenzi.peixue.ui.state
 
 import com.yanwenzi.peixue.domain.model.*
+import com.yanwenzi.peixue.ui.system.ApiProvider
 
 /**
  * 各屏 UiState 统一带 loading / error；字段只增不改，C3 冻结的字段保持原名。
@@ -14,6 +15,7 @@ interface ScreenUiState {
 data class OnboardingUiState(
     val step: Int = 0,
     val api: ApiSettings = ApiSettings(),
+    val presetId: String? = null,
     val personas: List<Persona> = emptyList(),
     val selectedPersonaId: String? = null,
     val rootGranted: Boolean = false,
@@ -23,12 +25,16 @@ data class OnboardingUiState(
     val isTestingApi: Boolean = false,
     val apiTestMessage: String? = null,
     val apiTestPassed: Boolean? = null,
+    val availableModels: List<String> = emptyList(),
+    val isFetchingModels: Boolean = false,
+    val modelFetchMessage: String? = null,
     override val isLoading: Boolean = false,
     override val errorMessage: String? = null,
 ) : ScreenUiState {
+    /** 本机服务（如 Ollama）可以不要 Key，所以这里只要求地址与模型。 */
     val canContinue: Boolean
         get() = when (step) {
-            0 -> api.baseUrl.isNotBlank() && api.apiKey.isNotBlank() && api.model.isNotBlank()
+            0 -> api.baseUrl.isNotBlank() && api.model.isNotBlank()
             1 -> selectedPersonaId != null
             2 -> true
             else -> profile.educationLevel.isNotBlank() && profile.dailyAvailableMinutes > 0
@@ -64,6 +70,19 @@ data class MessageUiState(
     val roundTask: TaskItem? get() = tasks.firstOrNull { it.selectedForRound }
     val remainingTaskCount: Int get() = tasks.count { it.status != TaskStatus.DONE && it.status != TaskStatus.SKIPPED }
 }
+
+/** 消息列表里的一条会话：头像 + 名字 + 最后一条消息预览。 */
+data class ConversationItem(
+    val persona: Persona,
+    val lastMessage: Message? = null,
+    val isActive: Boolean = false,
+)
+
+data class ConversationUiState(
+    val conversations: List<ConversationItem> = emptyList(),
+    override val isLoading: Boolean = false,
+    override val errorMessage: String? = null,
+) : ScreenUiState
 
 data class ContactsUiState(
     val personas: List<Persona> = emptyList(),
@@ -103,19 +122,34 @@ data class PermissionUiState(
 
 data class SettingsUiState(
     val settings: AppSettings = AppSettings(),
-    val activePersonaName: String? = null,
     val permissions: PermissionUiState = PermissionUiState(),
     val lastSyncAt: Long? = null,
     val isSyncing: Boolean = false,
-    val isTestingApi: Boolean = false,
-    val apiTestMessage: String? = null,
-    val apiTestPassed: Boolean? = null,
     val isBackupBusy: Boolean = false,
     val backupMessage: String? = null,
     val isClearing: Boolean = false,
     override val isLoading: Boolean = false,
     override val errorMessage: String? = null,
 ) : ScreenUiState
+
+/** 模型设置：供应商列表 + 新增/编辑草稿（草稿为 null 时显示列表）。 */
+data class ModelSettingsUiState(
+    val providers: List<ApiProvider> = emptyList(),
+    val activeId: String? = null,
+    val draft: ApiProvider? = null,
+    val draftPresetId: String? = null,
+    val isFetchingModels: Boolean = false,
+    val isTesting: Boolean = false,
+    val message: String? = null,
+    val testPassed: Boolean? = null,
+    override val isLoading: Boolean = false,
+    override val errorMessage: String? = null,
+) : ScreenUiState {
+    val active: ApiProvider? get() = providers.firstOrNull { it.id == activeId }
+    val isEditing: Boolean get() = draft != null
+    val canSaveDraft: Boolean
+        get() = draft != null && draft.name.isNotBlank() && draft.baseUrl.isNotBlank() && draft.model.isNotBlank()
+}
 
 /** 自定义人格：问卷 → 试演 → 对照，三步共用一份草稿。 */
 data class CustomPersonaUiState(

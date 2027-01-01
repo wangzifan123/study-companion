@@ -14,9 +14,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -90,7 +93,12 @@ fun ChatScreen(
         if (state.messages.isNotEmpty()) listState.animateScrollToItem(state.messages.lastIndex)
     }
 
-    Column(modifier = modifier.fillMaxSize().imePadding()) {
+    // 输入栏贴着键盘走：底部只吃「键盘与导航栏中较高的那个」，不再叠加导航栏或底栏的留白。
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)),
+    ) {
         CapsuleTopBar(
             persona = state.activePersona,
             subtitle = state.activePersona?.tagline?.takeIf { it.isNotBlank() } ?: "全局聊天记录 · 换人格不丢上下文",
@@ -144,7 +152,6 @@ fun ChatScreen(
             onVoiceClick = onVoiceClick,
             isSending = state.isSending,
             placeholder = "和 ${state.activePersona?.name ?: "AI"} 说点什么",
-            modifier = Modifier.navigationBarsPadding(),
         )
     }
 }

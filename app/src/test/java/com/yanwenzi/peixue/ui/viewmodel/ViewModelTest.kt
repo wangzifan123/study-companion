@@ -1,11 +1,13 @@
 package com.yanwenzi.peixue.ui.viewmodel
 
 import com.yanwenzi.peixue.data.fake.FakeAppContainer
+import com.yanwenzi.peixue.domain.model.ApiSettings
 import com.yanwenzi.peixue.domain.model.Attachment
 import com.yanwenzi.peixue.domain.model.ExpressionReviewAction
 import com.yanwenzi.peixue.domain.model.ExpressionRuleState
 import com.yanwenzi.peixue.domain.model.MemoryLevel
 import com.yanwenzi.peixue.domain.model.TaskStatus
+import com.yanwenzi.peixue.ui.system.InMemoryProviderStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -148,6 +150,69 @@ class ViewModelTest {
         assertNotNull(savedId)
         val personas = container.repositories.persona.observePersonas().first()
         assertTrue(personas.any { it.id == savedId && it.name == "阿栀" && !it.isPreset })
+    }
+
+    @Test
+    fun `contacts can change and reset a persona avatar`() = vmTest {
+        val container = container()
+        val viewModel = ContactsViewModel(container.repositories)
+        val persona = container.repositories.persona.observePersonas().first().first()
+
+        viewModel.updateAvatar(persona, "content://avatar/1")
+        advanceUntilIdle()
+        val changed = container.repositories.persona.observePersonas().first().first { it.id == persona.id }
+        assertEquals("content://avatar/1", changed.avatarUri)
+
+        viewModel.updateAvatar(changed, null)
+        advanceUntilIdle()
+        assertNull(container.repositories.persona.observePersonas().first().first { it.id == persona.id }.avatarUri)
+    }
+
+    @Test
+    fun `conversation list has one row per persona and opens chat`() = vmTest {
+        val container = container()
+        val viewModel = ConversationListViewModel(container.repositories)
+        val personas = container.repositories.persona.observePersonas().first()
+
+        val state = viewModel.state.first { it.conversations.size == personas.size }
+        assertEquals(personas.size, state.conversations.size)
+        assertTrue(state.conversations.any { it.isActive })
+
+        var opened = false
+        viewModel.open("persona-mentor") { opened = true }
+        advanceUntilIdle()
+        assertTrue(opened)
+        val after = viewModel.state.first { it.conversations.firstOrNull { row -> row.isActive }?.persona?.id == "persona-mentor" }
+        assertEquals("persona-mentor", after.conversations.first { it.isActive }.persona.id)
+    }
+
+    @Test
+    fun `model settings adopts the existing api and saves a new provider`() = vmTest {
+        val container = container()
+        val store = InMemoryProviderStore()
+        container.repositories.settings.updateApiSettings(
+            ApiSettings(baseUrl = "https://api.deepseek.com/v1", apiKey = "k", model = "deepseek-chat"),
+        )
+        val viewModel = ModelSettingsViewModel(container.repositories, store)
+
+        val adopted = viewModel.state.first { it.providers.size == 1 }
+        assertEquals("DeepSeek", adopted.providers.first().name)
+        assertEquals(adopted.providers.first().id, adopted.activeId)
+
+        viewModel.startCreate("moonshot")
+        viewModel.updateDraft { it.copy(apiKey = "k2", model = "moonshot-v1-8k") }
+        viewModel.saveDraft()
+        advanceUntilIdle()
+
+        val saved = viewModel.state.first { it.providers.size == 2 && it.draft == null }
+        val moonshot = saved.providers.first { it.name == "Moonshot Kimi" }
+        viewModel.setActive(moonshot.id)
+        advanceUntilIdle()
+
+        val api = container.repositories.settings.getSettings().api
+        assertEquals("https://api.moonshot.cn/v1", api.baseUrl)
+        assertEquals("moonshot-v1-8k", api.model)
+        assertEquals("k2", api.apiKey)
     }
 
     @Test

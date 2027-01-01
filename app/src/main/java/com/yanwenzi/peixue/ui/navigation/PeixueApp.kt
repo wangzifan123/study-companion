@@ -21,30 +21,36 @@ import com.yanwenzi.peixue.domain.repository.AppRepositories
 import com.yanwenzi.peixue.ui.components.MainBottomBar
 import com.yanwenzi.peixue.ui.screens.ChatRoute
 import com.yanwenzi.peixue.ui.screens.ContactsRoute
+import com.yanwenzi.peixue.ui.screens.ConversationListRoute
 import com.yanwenzi.peixue.ui.screens.CustomPersonaRoute
 import com.yanwenzi.peixue.ui.screens.MessageRoute
+import com.yanwenzi.peixue.ui.screens.ModelProvidersRoute
 import com.yanwenzi.peixue.ui.screens.OnboardingRoute
 import com.yanwenzi.peixue.ui.screens.PersonaDetailRoute
 import com.yanwenzi.peixue.ui.screens.SettingsRoute
+import com.yanwenzi.peixue.ui.system.DataStoreProviderStore
 import com.yanwenzi.peixue.ui.system.PermissionInspector
 import com.yanwenzi.peixue.ui.viewmodel.ChatViewModel
 import com.yanwenzi.peixue.ui.viewmodel.ContactsViewModel
+import com.yanwenzi.peixue.ui.viewmodel.ConversationListViewModel
 import com.yanwenzi.peixue.ui.viewmodel.CustomPersonaViewModel
 import com.yanwenzi.peixue.ui.viewmodel.MessageViewModel
+import com.yanwenzi.peixue.ui.viewmodel.ModelSettingsViewModel
 import com.yanwenzi.peixue.ui.viewmodel.OnboardingViewModel
 import com.yanwenzi.peixue.ui.viewmodel.PeixueViewModelFactory
 import com.yanwenzi.peixue.ui.viewmodel.PersonaDetailViewModel
 import com.yanwenzi.peixue.ui.viewmodel.SettingsViewModel
 
 /**
- * 导航壳（F1）：底部 4 tab（聊天 / 消息 / 联系人 / 设置）+ 角色页 4 tab + 首次启动 + 自定义人格。
- * 底部栏只在主 tab 显示；角色页、引导页和自定义人格页是全屏页。
+ * 导航壳（F1）：底部 4 tab（消息 / 今日 / 联系人 / 设置）。
+ * 底部栏只在主 tab 显示；聊天页（从「消息」点头像进入）、模型设置、角色页、引导页和自定义人格页都是全屏页。
  */
 @Composable
 fun PeixueApp(repositories: AppRepositories) {
     val navController = rememberNavController()
     val context = LocalContext.current
     val permissionInspector = remember { PermissionInspector(context) }
+    val providerStore = remember { DataStoreProviderStore(context) }
     val snackbarHostState = remember { SnackbarHostState() }
 
     // 首次读到的值是 null：避免用默认值（未完成引导）误跳到引导页。
@@ -70,32 +76,42 @@ fun PeixueApp(repositories: AppRepositories) {
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { padding ->
+        val tabModifier = Modifier.padding(padding)
+        // 聊天页自己处理底部（键盘 / 导航栏），这里只让出状态栏，避免输入框被顶出屏幕。
+        val chatModifier = Modifier.padding(top = padding.calculateTopPadding())
+
         NavHost(
             navController = navController,
-            startDestination = AppRoute.Chat.route,
-            modifier = Modifier.padding(padding),
+            startDestination = AppRoute.Messages.route,
         ) {
-            composable(AppRoute.Chat.route) {
-                val factory = remember(repositories) { PeixueViewModelFactory(repositories, permissionInspector) }
-                val viewModel: ChatViewModel = viewModel(factory = factory)
-                ChatRoute(
+            composable(AppRoute.Messages.route) {
+                val factory = remember(repositories) {
+                    PeixueViewModelFactory(repositories, permissionInspector, providerStore = providerStore)
+                }
+                val viewModel: ConversationListViewModel = viewModel(factory = factory)
+                ConversationListRoute(
                     viewModel = viewModel,
-                    onBack = { navController.navigateMainTab(MainTab.MESSAGES) },
-                    onOpenPersona = { personaId -> navController.navigate(AppRoute.persona(personaId)) },
+                    onOpenChat = { navController.openChat() },
                     snackbarHostState = snackbarHostState,
+                    modifier = tabModifier,
                 )
             }
-            composable(AppRoute.Messages.route) {
-                val factory = remember(repositories) { PeixueViewModelFactory(repositories, permissionInspector) }
+            composable(AppRoute.Today.route) {
+                val factory = remember(repositories) {
+                    PeixueViewModelFactory(repositories, permissionInspector, providerStore = providerStore)
+                }
                 val viewModel: MessageViewModel = viewModel(factory = factory)
                 MessageRoute(
                     viewModel = viewModel,
-                    onOpenChat = { navController.navigateMainTab(MainTab.CHAT) },
+                    onOpenChat = { navController.openChat() },
                     snackbarHostState = snackbarHostState,
+                    modifier = tabModifier,
                 )
             }
             composable(AppRoute.Contacts.route) {
-                val factory = remember(repositories) { PeixueViewModelFactory(repositories, permissionInspector) }
+                val factory = remember(repositories) {
+                    PeixueViewModelFactory(repositories, permissionInspector, providerStore = providerStore)
+                }
                 val viewModel: ContactsViewModel = viewModel(factory = factory)
                 ContactsRoute(
                     viewModel = viewModel,
@@ -103,38 +119,75 @@ fun PeixueApp(repositories: AppRepositories) {
                     onCreateCustom = { navController.navigate(CUSTOM_PERSONA_NEW_ROUTE) },
                     onEditCustom = { personaId -> navController.navigate(AppRoute.customPersonaEdit(personaId)) },
                     snackbarHostState = snackbarHostState,
+                    modifier = tabModifier,
                 )
             }
             composable(AppRoute.Settings.route) {
-                val factory = remember(repositories) { PeixueViewModelFactory(repositories, permissionInspector) }
+                val factory = remember(repositories) {
+                    PeixueViewModelFactory(repositories, permissionInspector, providerStore = providerStore)
+                }
                 val viewModel: SettingsViewModel = viewModel(factory = factory)
                 SettingsRoute(
                     viewModel = viewModel,
-                    onOpenPersonaManagement = { navController.navigateMainTab(MainTab.CONTACTS) },
+                    onOpenModelSettings = { navController.navigate(MODEL_SETTINGS_ROUTE) },
                     onOpenOnboarding = { navController.navigate(AppRoute.Onboarding.route) },
                     snackbarHostState = snackbarHostState,
+                    modifier = tabModifier,
+                )
+            }
+            composable(AppRoute.Chat.route) {
+                val factory = remember(repositories) {
+                    PeixueViewModelFactory(repositories, permissionInspector, providerStore = providerStore)
+                }
+                val viewModel: ChatViewModel = viewModel(factory = factory)
+                ChatRoute(
+                    viewModel = viewModel,
+                    onBack = { navController.popBackStack() },
+                    onOpenPersona = { personaId -> navController.navigate(AppRoute.persona(personaId)) },
+                    snackbarHostState = snackbarHostState,
+                    modifier = chatModifier,
+                )
+            }
+            composable(MODEL_SETTINGS_ROUTE) {
+                val factory = remember(repositories) {
+                    PeixueViewModelFactory(repositories, permissionInspector, providerStore = providerStore)
+                }
+                val viewModel: ModelSettingsViewModel = viewModel(factory = factory)
+                ModelProvidersRoute(
+                    viewModel = viewModel,
+                    onBack = { navController.popBackStack() },
+                    snackbarHostState = snackbarHostState,
+                    modifier = tabModifier,
                 )
             }
             composable(AppRoute.Onboarding.route) {
-                val factory = remember(repositories) { PeixueViewModelFactory(repositories, permissionInspector) }
+                val factory = remember(repositories) {
+                    PeixueViewModelFactory(repositories, permissionInspector, providerStore = providerStore)
+                }
                 val viewModel: OnboardingViewModel = viewModel(factory = factory)
                 OnboardingRoute(
                     viewModel = viewModel,
                     onDone = {
-                        navController.navigate(AppRoute.Chat.route) {
+                        navController.navigate(AppRoute.Messages.route) {
                             popUpTo(0) { inclusive = true }
                             launchSingleTop = true
                         }
                     },
                     onCreateCustomPersona = { navController.navigate(CUSTOM_PERSONA_NEW_ROUTE) },
                     snackbarHostState = snackbarHostState,
+                    modifier = tabModifier,
                 )
             }
             composable(PERSONA_DETAIL_ROUTE) { entry ->
                 val personaId = entry.arguments?.getString("personaId").orEmpty()
                 val tab = PersonaTab.fromRoute(entry.arguments?.getString("tab"))
                 val factory = remember(repositories, personaId) {
-                    PeixueViewModelFactory(repositories, permissionInspector, personaId = personaId)
+                    PeixueViewModelFactory(
+                        repositories,
+                        permissionInspector,
+                        providerStore = providerStore,
+                        personaId = personaId,
+                    )
                 }
                 val viewModel: PersonaDetailViewModel = viewModel(key = "persona-$personaId", factory = factory)
                 PersonaDetailRoute(
@@ -145,36 +198,50 @@ fun PeixueApp(repositories: AppRepositories) {
                     },
                     onBack = { navController.popBackStack() },
                     snackbarHostState = snackbarHostState,
+                    modifier = tabModifier,
                 )
             }
             composable(CUSTOM_PERSONA_NEW_ROUTE) {
-                val factory = remember(repositories) { PeixueViewModelFactory(repositories, permissionInspector) }
+                val factory = remember(repositories) {
+                    PeixueViewModelFactory(repositories, permissionInspector, providerStore = providerStore)
+                }
                 val viewModel: CustomPersonaViewModel = viewModel(factory = factory)
                 CustomPersonaRoute(
                     viewModel = viewModel,
                     onSaved = { navController.popBackStack() },
                     onBack = { navController.popBackStack() },
+                    modifier = tabModifier,
                 )
             }
             composable(CUSTOM_PERSONA_EDIT_ROUTE) { entry ->
                 val personaId = entry.arguments?.getString("personaId").orEmpty()
                 val factory = remember(repositories, personaId) {
-                    PeixueViewModelFactory(repositories, permissionInspector, draftPersonaId = personaId)
+                    PeixueViewModelFactory(
+                        repositories,
+                        permissionInspector,
+                        providerStore = providerStore,
+                        draftPersonaId = personaId,
+                    )
                 }
                 val viewModel: CustomPersonaViewModel = viewModel(key = "custom-$personaId", factory = factory)
                 CustomPersonaRoute(
                     viewModel = viewModel,
                     onSaved = { navController.popBackStack() },
                     onBack = { navController.popBackStack() },
+                    modifier = tabModifier,
                 )
             }
         }
     }
 }
 
+private fun NavHostController.openChat() {
+    navigate(AppRoute.Chat.route) { launchSingleTop = true }
+}
+
 private fun NavHostController.navigateMainTab(tab: MainTab) {
     navigate(tab.route) {
-        popUpTo(AppRoute.Chat.route) { saveState = true }
+        popUpTo(AppRoute.Messages.route) { saveState = true }
         launchSingleTop = true
         restoreState = true
     }
