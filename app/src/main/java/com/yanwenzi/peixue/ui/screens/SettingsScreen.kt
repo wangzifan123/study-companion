@@ -80,6 +80,7 @@ import com.yanwenzi.peixue.domain.model.CheckInMode
 import com.yanwenzi.peixue.domain.model.CheckInSettings
 import com.yanwenzi.peixue.domain.model.ExpressionSettings
 import com.yanwenzi.peixue.domain.model.StudySchedule
+import com.yanwenzi.peixue.ui.components.BannerTone
 import com.yanwenzi.peixue.ui.components.ConfirmDialog
 import com.yanwenzi.peixue.ui.components.InfoBanner
 import com.yanwenzi.peixue.ui.components.MainScreenHeader
@@ -337,6 +338,9 @@ private fun PermissionSection(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 } else {
+                    state.errorMessage?.let { message ->
+                        InfoBanner(text = message, tone = BannerTone.ERROR)
+                    }
                     state.lastSyncAt?.let { syncedAt ->
                         Text(
                             "上次同步：${formatSyncDateTime(Instant.ofEpochMilli(syncedAt))}",

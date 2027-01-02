@@ -294,6 +294,147 @@ class ViewModelTest {
     }
 
     @Test
+    fun `settings sync failure shows error and keeps last successful sync record`() = vmTest {
+        val container = container()
+        val previousAt = 1_767_348_000_000L
+        container.repositories.settings.updateSettings(
+            container.repositories.settings.getSettings().copy(
+                lastSyncAt = previousAt,
+                lastSyncImportedCount = 5,
+                lastSyncSkippedCount = 7,
+            ),
+        )
+        val failingRepo = object : PomodoroRepository by container.repositories.pomodoro {
+            override suspend fun syncFromTomatoToDo(): SyncResult = SyncResult(
+                importedCount = 0,
+                skippedCount = 0,
+                syncedAt = 9_999_999L,
+                error = "找不到 Record2 表（现有表：t1）",
+            )
+        }
+        val viewModel = SettingsViewModel(container.repositories.copy(pomodoro = failingRepo), null)
+
+        viewModel.sync()
+        advanceUntilIdle()
+
+        val state = viewModel.state.first { !it.isSyncing && it.errorMessage != null }
+        assertEquals("番茄ToDo 同步失败：找不到 Record2 表（现有表：t1）", state.errorMessage)
+        assertEquals(previousAt, state.lastSyncAt)
+        assertEquals(5, state.lastSyncImportedCount)
+        assertEquals(7, state.lastSyncSkippedCount)
+        val persisted = container.repositories.settings.getSettings()
+        assertEquals(previousAt, persisted.lastSyncAt)
+        assertEquals(5, persisted.lastSyncImportedCount)
+        assertEquals(7, persisted.lastSyncSkippedCount)
+        assertEquals("找不到 Record2 表（现有表：t1）", persisted.lastSyncError)
+    }
+
+    @Test
+    fun `settings sync success clears persisted sync error`() = vmTest {
+        val container = container()
+        container.repositories.settings.updateSettings(
+            container.repositories.settings.getSettings().copy(lastSyncError = "旧错误"),
+        )
+        val syncedAt = 1_767_348_000_000L
+        val syncingRepo = object : PomodoroRepository by container.repositories.pomodoro {
+            override suspend fun syncFromTomatoToDo(): SyncResult =
+                SyncResult(importedCount = 1, skippedCount = 4, syncedAt = syncedAt)
+        }
+        val viewModel = SettingsViewModel(container.repositories.copy(pomodoro = syncingRepo), null)
+
+        viewModel.sync()
+        advanceUntilIdle()
+
+        val state = viewModel.state.first { it.lastSyncAt == syncedAt && !it.isSyncing }
+        assertNull(state.errorMessage)
+        val persisted = container.repositories.settings.getSettings()
+        assertEquals(syncedAt, persisted.lastSyncAt)
+        assertEquals(1, persisted.lastSyncImportedCount)
+        assertEquals(4, persisted.lastSyncSkippedCount)
+        assertNull(persisted.lastSyncError)
+    }
+
+    @Test
+    fun `message viewmodel auto syncs once and throttles repeated calls`() = vmTest {
+        val container = container()
+        var syncCalls = 0
+        val countingRepo = object : PomodoroRepository by container.repositories.pomodoro {
+            override suspend fun syncFromTomatoToDo(): SyncResult {
+                syncCalls++
+                return SyncResult(importedCount = 2, skippedCount = 1, syncedAt = 42L)
+            }
+        }
+        val repositories = container.repositories.copy(pomodoro = countingRepo)
+        val viewModel = MessageViewModel(repositories, now = { Instant.ofEpochMilli(1_000_000L) })
+        advanceUntilIdle()
+
+        val state = viewModel.state.first { it.stats != null && !it.isSyncingTomato }
+        assertEquals(1, syncCalls)
+        assertNull(state.syncError)
+        assertEquals(42L, container.repositories.settings.getSettings().lastSyncAt)
+
+        // 同一 ViewModel 内再次触发不会重复同步。
+        viewModel.maybeAutoSyncTomato()
+        advanceUntilIdle()
+        assertEquals(1, syncCalls)
+    }
+
+    @Test
+    fun `message viewmodel skips auto sync when today has records and last sync is fresh`() = vmTest {
+        val container = container()
+        val nowMillis = 1_000_000L
+        container.repositories.settings.updateSettings(
+            container.repositories.settings.getSettings().copy(lastSyncAt = nowMillis - 60_000L),
+        )
+        var syncCalls = 0
+        val countingRepo = object : PomodoroRepository by container.repositories.pomodoro {
+            override suspend fun syncFromTomatoToDo(): SyncResult {
+                syncCalls++
+                return SyncResult(0, 0, 1L)
+            }
+        }
+
+        val viewModel = MessageViewModel(
+            container.repositories.copy(pomodoro = countingRepo),
+            now = { Instant.ofEpochMilli(nowMillis) },
+        )
+        advanceUntilIdle()
+        viewModel.state.first { it.stats != null }
+
+        assertEquals(0, syncCalls)
+    }
+
+    @Test
+    fun `message viewmodel auto sync failure exposes error and persists lastSyncError`() = vmTest {
+        val container = container()
+        container.store.pomodoroRecords.value = emptyList()
+        container.repositories.settings.updateSettings(
+            container.repositories.settings.getSettings().copy(lastSyncAt = 123L, lastSyncError = null),
+        )
+        val failingRepo = object : PomodoroRepository by container.repositories.pomodoro {
+            override suspend fun syncFromTomatoToDo(): SyncResult = SyncResult(
+                importedCount = 0,
+                skippedCount = 0,
+                syncedAt = 456L,
+                error = "番茄ToDo 未安装（com.plan.kot32.tomatotime）",
+            )
+        }
+
+        val viewModel = MessageViewModel(
+            container.repositories.copy(pomodoro = failingRepo),
+            now = { Instant.ofEpochMilli(1_000_000L) },
+        )
+        advanceUntilIdle()
+
+        val state = viewModel.state.first { it.syncError != null }
+        assertEquals("番茄ToDo 未安装（com.plan.kot32.tomatotime）", state.syncError)
+        assertFalse(state.isSyncingTomato)
+        val persisted = container.repositories.settings.getSettings()
+        assertEquals(123L, persisted.lastSyncAt)
+        assertEquals("番茄ToDo 未安装（com.plan.kot32.tomatotime）", persisted.lastSyncError)
+    }
+
+    @Test
     fun `settings backup restores data after clearing`() = vmTest {
         val container = container()
         val viewModel = SettingsViewModel(container.repositories, null)

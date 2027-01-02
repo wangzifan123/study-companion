@@ -229,6 +229,19 @@ private fun TodayStatusCard(
             StatTile("番茄钟", "${state.stats?.pomodoroCount ?: state.todayRecords.size} 轮", Modifier.weight(1f))
             StatTile("计划完成", formatPercent(state.stats?.planCompletionRate ?: 0f), Modifier.weight(1f))
         }
+        if (state.isSyncingTomato) {
+            Text(
+                "正在同步番茄ToDo…",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else if (state.syncError != null) {
+            Text(
+                "番茄ToDo 同步失败：${state.syncError}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilledTonalButton(onClick = onOverwhelmed, modifier = Modifier.weight(1f)) { Text("学不动了") }
             OutlinedButton(onClick = onStopToday, modifier = Modifier.weight(1f)) { Text("今天到此为止") }

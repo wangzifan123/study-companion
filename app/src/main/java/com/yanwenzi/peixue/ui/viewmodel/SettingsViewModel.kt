@@ -8,6 +8,7 @@ import com.yanwenzi.peixue.domain.model.CheckInSettings
 import com.yanwenzi.peixue.domain.model.ExpressionSettings
 import com.yanwenzi.peixue.domain.model.StudyProfile
 import com.yanwenzi.peixue.domain.model.StudySchedule
+import com.yanwenzi.peixue.domain.model.SyncResult
 import com.yanwenzi.peixue.domain.repository.AppRepositories
 import com.yanwenzi.peixue.ui.backup.BackupManager
 import com.yanwenzi.peixue.ui.state.PermissionUiState
@@ -78,24 +79,39 @@ class SettingsViewModel(
     fun sync() {
         viewModelScope.launch {
             transient.update { it.copy(isSyncing = true, errorMessage = null) }
+            val result = runCatching { repositories.pomodoro.syncFromTomatoToDo() }
+                .getOrElse { error ->
+                    SyncResult(
+                        importedCount = 0,
+                        skippedCount = 0,
+                        syncedAt = System.currentTimeMillis(),
+                        error = error.message?.trim()?.takeIf { it.isNotEmpty() } ?: "读取番茄ToDo失败",
+                    )
+                }
+            val syncError = result.error
             runCatching {
-                val result = repositories.pomodoro.syncFromTomatoToDo()
                 val current = repositories.settings.getSettings()
-                repositories.settings.updateSettings(
-                    current.copy(
-                        lastSyncAt = result.syncedAt,
-                        lastSyncImportedCount = result.importedCount.coerceAtLeast(0),
-                        lastSyncSkippedCount = result.skippedCount.coerceAtLeast(0),
-                    ),
-                )
-                result
+                if (syncError != null) {
+                    // 失败只记录错误原因，保留上一次成功的同步时间与计数。
+                    repositories.settings.updateSettings(current.copy(lastSyncError = syncError))
+                } else {
+                    repositories.settings.updateSettings(
+                        current.copy(
+                            lastSyncAt = result.syncedAt,
+                            lastSyncImportedCount = result.importedCount.coerceAtLeast(0),
+                            lastSyncSkippedCount = result.skippedCount.coerceAtLeast(0),
+                            lastSyncError = null,
+                        ),
+                    )
+                }
             }
-                .onSuccess {
-                    transient.update { it.copy(isSyncing = false) }
+            if (syncError != null) {
+                transient.update {
+                    it.copy(isSyncing = false, errorMessage = "番茄ToDo 同步失败：$syncError")
                 }
-                .onFailure { error ->
-                    transient.update { it.copy(isSyncing = false, errorMessage = error.message) }
-                }
+            } else {
+                transient.update { it.copy(isSyncing = false, errorMessage = null) }
+            }
         }
     }
 

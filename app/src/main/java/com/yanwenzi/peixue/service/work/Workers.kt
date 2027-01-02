@@ -24,12 +24,27 @@ object StudyWindowRules {
     }
 }
 
-/** B2 scheduled TomatoToDo sync (WorkManager). Degrades silently when root is unavailable. */
+/** B2 scheduled TomatoToDo sync (WorkManager). Records failure reason in settings for the today page. */
 class TomatoSyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result {
         val graph = PeixueGraph.get(applicationContext)
         graph.ensureSeeded()
-        runCatching { graph.pomodoroRepository.syncFromTomatoToDo() }
+        val result = runCatching { graph.pomodoroRepository.syncFromTomatoToDo() }.getOrNull()
+        val current = runCatching { graph.settingsRepository.getSettings() }.getOrNull()
+        if (current != null) {
+            val error = result?.error ?: if (result == null) "读取番茄ToDo失败" else null
+            val updated = if (error == null && result != null) {
+                current.copy(
+                    lastSyncAt = result.syncedAt,
+                    lastSyncImportedCount = result.importedCount.coerceAtLeast(0),
+                    lastSyncSkippedCount = result.skippedCount.coerceAtLeast(0),
+                    lastSyncError = null,
+                )
+            } else {
+                current.copy(lastSyncError = error)
+            }
+            runCatching { graph.settingsRepository.updateSettings(updated) }
+        }
         return Result.success()
     }
 }

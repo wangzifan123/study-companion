@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Instant
@@ -133,6 +134,15 @@ class BackupManagerTest {
 
         assertEquals(AppearanceSettingsDto(), settings.appearance)
         assertEquals(AppearanceSettings(), settings.toDomain().appearance)
+        assertNull(settings.lastSyncError)
+        assertNull(settings.toDomain().lastSyncError)
+    }
+
+    @Test
+    fun `backup settings dto round trip keeps last sync error`() {
+        val restored = AppSettings(lastSyncError = "root 未授权").toDto().toDomain()
+
+        assertEquals("root 未授权", restored.lastSyncError)
     }
 
     @Test

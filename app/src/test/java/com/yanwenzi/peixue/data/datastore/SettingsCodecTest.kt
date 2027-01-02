@@ -16,6 +16,7 @@ class SettingsCodecTest {
             lastSyncAt = 1_767_348_000_000L,
             lastSyncImportedCount = 3,
             lastSyncSkippedCount = 2,
+            lastSyncError = "找不到 Record2 表（现有表：t1, t2）",
         )
 
         val decoded = SettingsCodec.decode(SettingsCodec.encode(settings), apiKey = "")
@@ -23,6 +24,7 @@ class SettingsCodecTest {
         assertEquals(1_767_348_000_000L, decoded.lastSyncAt)
         assertEquals(3, decoded.lastSyncImportedCount)
         assertEquals(2, decoded.lastSyncSkippedCount)
+        assertEquals("找不到 Record2 表（现有表：t1, t2）", decoded.lastSyncError)
     }
 
     @Test
@@ -36,6 +38,7 @@ class SettingsCodecTest {
         assertNull(decoded.lastSyncAt)
         assertNull(decoded.lastSyncImportedCount)
         assertNull(decoded.lastSyncSkippedCount)
+        assertNull(decoded.lastSyncError)
     }
 
     @Test
