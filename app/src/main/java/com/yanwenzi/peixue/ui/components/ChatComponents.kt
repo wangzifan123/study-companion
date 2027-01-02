@@ -7,6 +7,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -18,13 +19,18 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -55,6 +61,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
@@ -72,7 +79,10 @@ import com.yanwenzi.peixue.ui.util.displayName
 import com.yanwenzi.peixue.ui.util.formatTime
 import com.yanwenzi.peixue.ui.util.rememberUriImageBitmap
 
-/** 聊天页左上角胶囊：返回 + 头像 + 名字（ChatGPT 式）。 */
+/**
+ * 聊天页顶栏：返回箭头独立放最左（48dp 热区）；
+ * 右侧一组胶囊「头像 38dp + 名字/描述（描述单行省略）」。
+ */
 @Composable
 fun CapsuleTopBar(
     persona: Persona?,
@@ -82,26 +92,33 @@ fun CapsuleTopBar(
     modifier: Modifier = Modifier,
 ) {
     Row(
-        modifier = modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+        modifier = modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
+            Icon(
+                Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription = "返回消息页",
+                modifier = Modifier.size(24.dp),
+            )
+        }
+        Spacer(Modifier.width(4.dp))
         Surface(
+            modifier = Modifier.weight(1f),
             shape = RoundedCornerShape(percent = 50),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(start = 4.dp, end = 16.dp, top = 2.dp, bottom = 2.dp),
+                modifier = Modifier.padding(start = 5.dp, end = 16.dp, top = 3.dp, bottom = 3.dp),
             ) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回消息页")
-                }
-                PersonaAvatar(persona, size = 32.dp, onClick = onAvatarClick)
-                Spacer(Modifier.width(10.dp))
-                Column {
+                PersonaAvatar(persona, size = 38.dp, onClick = onAvatarClick)
+                Spacer(Modifier.width(8.dp))
+                Column(Modifier.weight(1f)) {
                     Text(
                         persona?.name ?: "选择陪伴者",
                         style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -366,7 +383,8 @@ fun PendingAttachmentRow(
 }
 
 /**
- * 底部胶囊输入栏：整体一个 Surface，左「+」附件入口，中间输入框，右主色圆形按钮。
+ * 悬浮胶囊输入栏：外层浅灰白圆角容器（左右各 16dp、底部离手势条 14dp），
+ * 里面是「+」入口（图标 28dp / 热区 48dp）+ 纯白 28dp 圆角输入框 + 40dp 主色圆形发送/语音钮。
  * 有内容时按钮是发送，空输入时是声波（首版不做语音，点击给提示）。
  */
 @Composable
@@ -383,55 +401,71 @@ fun ChatInputBar(
     modifier: Modifier = Modifier,
 ) {
     val hasContent = draft.isNotBlank() || attachments.isNotEmpty()
-    Column(modifier = modifier.fillMaxWidth()) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)),
+    ) {
         PendingAttachmentRow(attachments, onRemoveAttachment)
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp)
-                .heightIn(min = 52.dp),
-            shape = RoundedCornerShape(28.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            tonalElevation = 1.dp,
+                .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 14.dp),
+            shape = RoundedCornerShape(32.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            shadowElevation = 2.dp,
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp),
+                modifier = Modifier.fillMaxWidth().padding(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 IconButton(
                     onClick = onOpenAttachmentMenu,
                     enabled = !isSending,
-                    modifier = Modifier.size(40.dp),
+                    modifier = Modifier.size(48.dp),
                 ) {
-                    Icon(Icons.Filled.Add, contentDescription = "添加附件：拍照、照片或文件")
+                    Icon(
+                        Icons.Filled.Add,
+                        contentDescription = "添加附件：拍照、照片或文件",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(28.dp),
+                    )
                 }
-                BasicTextField(
-                    value = draft,
-                    onValueChange = onDraftChange,
-                    modifier = Modifier.weight(1f).padding(vertical = 14.dp),
-                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
-                    maxLines = 5,
-                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                    decorationBox = { innerTextField ->
-                        Box(contentAlignment = Alignment.CenterStart) {
-                            if (draft.isEmpty()) {
-                                Text(
-                                    placeholder,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
+                Surface(
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                    shape = RoundedCornerShape(28.dp),
+                    color = Color.White,
+                    border = BorderStroke(1.dp, Color(0x14000000)),
+                ) {
+                    BasicTextField(
+                        value = draft,
+                        onValueChange = onDraftChange,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 13.dp),
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = Color(0xFF1B1B1F)),
+                        maxLines = 5,
+                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                        decorationBox = { innerTextField ->
+                            Box(contentAlignment = Alignment.CenterStart) {
+                                if (draft.isEmpty()) {
+                                    Text(
+                                        placeholder,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = Color(0xFF8A8F98),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                innerTextField()
                             }
-                            innerTextField()
-                        }
-                    },
-                )
+                        },
+                    )
+                }
                 Surface(
                     onClick = { if (hasContent) onSend() else onVoiceClick() },
                     enabled = !isSending,
-                    modifier = Modifier.size(36.dp),
+                    modifier = Modifier.size(40.dp),
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -439,7 +473,7 @@ fun ChatInputBar(
                     Box(contentAlignment = Alignment.Center) {
                         if (isSending) {
                             CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
+                                modifier = Modifier.size(20.dp),
                                 strokeWidth = 2.dp,
                                 color = MaterialTheme.colorScheme.onPrimary,
                             )
@@ -452,7 +486,7 @@ fun ChatInputBar(
                                 Icon(
                                     if (send) Icons.AutoMirrored.Filled.Send else Icons.Filled.GraphicEq,
                                     contentDescription = if (send) "发送" else "语音输入（首版未接入）",
-                                    modifier = Modifier.size(20.dp),
+                                    modifier = Modifier.size(22.dp),
                                 )
                             }
                         }

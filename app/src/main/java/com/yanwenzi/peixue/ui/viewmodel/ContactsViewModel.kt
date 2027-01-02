@@ -68,11 +68,16 @@ class ContactsViewModel(private val repositories: AppRepositories) : ViewModel()
         }
     }
 
-    /** 换头像：[avatarUri] 传 null 表示恢复成名字首字。 */
+    /**
+     * 换头像：[avatarUri] 传 null 表示恢复成名字首字。
+     * 统一写回 persona 仓库（observePersonas / observeActivePersona 都会同步到联系人、聊天页、消息页）。
+     */
     fun updateAvatar(persona: Persona, avatarUri: String?) {
         viewModelScope.launch {
-            runCatching { repositories.persona.upsertPersona(persona.copy(avatarUri = avatarUri)) }
-                .onFailure { error -> transient.update { it.copy(errorMessage = error.message) } }
+            runCatching {
+                val current = repositories.persona.getPersona(persona.id) ?: persona
+                repositories.persona.upsertPersona(current.copy(avatarUri = avatarUri))
+            }.onFailure { error -> transient.update { it.copy(errorMessage = error.message) } }
         }
     }
 

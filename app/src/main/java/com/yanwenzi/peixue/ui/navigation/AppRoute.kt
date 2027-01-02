@@ -33,6 +33,22 @@ enum class MainTab(val route: String, val label: String, val icon: ImageVector) 
     SETTINGS("settings", "设置", Icons.Filled.Settings),
 }
 
+/** 路由对应的主 tab 序号（按显示顺序）；不是主 tab 返回 -1。 */
+fun mainTabIndex(route: String?): Int = MainTab.entries.indexOfFirst { it.route == route }
+
+/**
+ * 主 tab 切换动画时长（毫秒），随跨度变长：
+ * 相邻 1 格 220ms、跨两格 280ms、跨三格 340ms（距离再大也按 340ms）。
+ */
+fun mainTabTransitionDurationMillis(fromIndex: Int, toIndex: Int): Int {
+    if (fromIndex < 0 || toIndex < 0) return 220
+    return when (kotlin.math.abs(toIndex - fromIndex)) {
+        0, 1 -> 220
+        2 -> 280
+        else -> 340
+    }
+}
+
 enum class PersonaTab(val route: String, val label: String) {
     PROFILE("profile", "资料"),
     MEMORY("memory", "记忆"),

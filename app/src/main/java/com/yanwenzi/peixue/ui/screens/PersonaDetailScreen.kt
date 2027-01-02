@@ -1,8 +1,12 @@
 package com.yanwenzi.peixue.ui.screens
 
+import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -15,6 +19,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -29,6 +35,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -79,18 +86,20 @@ fun PersonaDetailScreen(
     onEditDiary: (DiaryEntry) -> Unit = {},
     onOpenDream: (Dream) -> Unit = {},
     onAddEmotion: () -> Unit = {},
+    onPickAvatar: () -> Unit = {},
+    onResetAvatar: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
+    var avatarMenuOpen by remember { mutableStateOf(false) }
     Column(modifier = modifier.fillMaxSize()) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
+            modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = onBack) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回联系人")
             }
-            PersonaAvatar(state.persona, size = 40.dp)
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(4.dp))
             Column(Modifier.weight(1f)) {
                 Text(
                     state.persona?.name ?: "角色",
@@ -105,6 +114,36 @@ fun PersonaDetailScreen(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+            }
+            Spacer(Modifier.width(8.dp))
+            // 顶栏最右：52dp 圆形头像，点击弹出「更换头像 / 恢复默认头像」。
+            Box {
+                PersonaAvatar(
+                    persona = state.persona,
+                    size = 52.dp,
+                    onClick = { avatarMenuOpen = true },
+                )
+                DropdownMenu(
+                    expanded = avatarMenuOpen,
+                    onDismissRequest = { avatarMenuOpen = false },
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("更换头像") },
+                        onClick = {
+                            avatarMenuOpen = false
+                            onPickAvatar()
+                        },
+                    )
+                    if (!state.persona?.avatarUri.isNullOrBlank()) {
+                        DropdownMenuItem(
+                            text = { Text("恢复默认头像") },
+                            onClick = {
+                                avatarMenuOpen = false
+                                onResetAvatar()
+                            },
+                        )
+                    }
+                }
             }
         }
         PersonaTabRow(selected = tab, onSelect = onTabChange)
@@ -288,6 +327,16 @@ fun PersonaDetailRoute(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+
+    val avatarLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        runCatching {
+            context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        viewModel.updateAvatar(uri.toString())
+        scope.launch { snackbarHostState.showSnackbar("已更换头像") }
+    }
 
     var reviewingRule by remember { mutableStateOf<ExpressionRule?>(null) }
     var memoryDialogOpen by remember { mutableStateOf(false) }
@@ -326,6 +375,11 @@ fun PersonaDetailRoute(
         },
         onOpenDream = { dreamToView = it },
         onAddEmotion = { emotionDialogOpen = true },
+        onPickAvatar = { avatarLauncher.launch(arrayOf("image/*")) },
+        onResetAvatar = {
+            viewModel.updateAvatar(null)
+            scope.launch { snackbarHostState.showSnackbar("已恢复默认头像") }
+        },
         modifier = modifier,
     )
 

@@ -1,27 +1,35 @@
 package com.yanwenzi.peixue.ui.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
@@ -29,6 +37,7 @@ import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -57,17 +66,85 @@ fun MainScreenHeader(title: String, subtitle: String? = null, modifier: Modifier
     }
 }
 
+/**
+ * 底部主 tab 栏：保留 Material 3 NavigationBar 的观感，但选中指示器改成
+ * 跟着选中图标滑动的圆角胶囊（animateDpAsState），图标与文字颜色同步过渡（animateColorAsState）。
+ */
 @Composable
 fun MainBottomBar(current: MainTab, onSelect: (MainTab) -> Unit) {
-    NavigationBar {
-        MainTab.entries.forEach { tab ->
-            NavigationBarItem(
-                selected = current == tab,
-                onClick = { onSelect(tab) },
-                icon = { Icon(tab.icon, contentDescription = tab.label) },
-                label = { Text(tab.label) },
-                alwaysShowLabel = true,
+    val tabs = MainTab.entries
+    val barHeight = 64.dp
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        tonalElevation = 3.dp,
+    ) {
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.navigationBars)
+                .height(barHeight),
+        ) {
+            val itemWidth = maxWidth / tabs.size
+            val indicatorWidth = 64.dp.coerceAtMost(itemWidth - 8.dp)
+            val indicatorHeight = 32.dp
+            val targetIndex = tabs.indexOf(current).coerceAtLeast(0)
+            val indicatorOffset by animateDpAsState(
+                targetValue = itemWidth * targetIndex + (itemWidth - indicatorWidth) / 2,
+                animationSpec = tween(260, easing = FastOutSlowInEasing),
+                label = "main-tab-indicator-offset",
             )
+            val indicatorColor by animateColorAsState(
+                targetValue = MaterialTheme.colorScheme.secondaryContainer,
+                animationSpec = tween(220),
+                label = "main-tab-indicator-color",
+            )
+            Box(
+                modifier = Modifier
+                    .offset(x = indicatorOffset, y = 8.dp)
+                    .size(indicatorWidth, indicatorHeight)
+                    .clip(RoundedCornerShape(percent = 50))
+                    .background(indicatorColor),
+            )
+            Row(modifier = Modifier.fillMaxWidth().fillMaxHeight()) {
+                tabs.forEach { tab ->
+                    val selected = current == tab
+                    val tint by animateColorAsState(
+                        targetValue = if (selected) MaterialTheme.colorScheme.onSecondaryContainer
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        animationSpec = tween(220),
+                        label = "main-tab-tint-${tab.name}",
+                    )
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clickable(role = Role.Tab, onClick = { onSelect(tab) }),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Box(
+                            modifier = Modifier.width(indicatorWidth).height(indicatorHeight),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                tab.icon,
+                                contentDescription = tab.label,
+                                tint = tint,
+                                modifier = Modifier.size(24.dp),
+                            )
+                        }
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            tab.label,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = tint,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
         }
     }
 }

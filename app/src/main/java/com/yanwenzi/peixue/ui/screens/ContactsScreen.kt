@@ -5,7 +5,10 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -119,6 +122,7 @@ fun ContactsScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PersonaCard(
     persona: Persona,
@@ -140,11 +144,11 @@ private fun PersonaCard(
         shape = MaterialTheme.shapes.large,
     ) {
         Row(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(start = 16.dp, end = 12.dp, top = 16.dp, bottom = 8.dp),
             verticalAlignment = Alignment.Top,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            PersonaAvatar(persona)
+            // 左侧：名称 + 副标题 + 标签 + 切换/更多菜单（动作另起一行，不挤在右侧）。
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(persona.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -165,56 +169,66 @@ private fun PersonaCard(
                 if (persona.tagline.isNotBlank()) {
                     Text(persona.tagline, style = MaterialTheme.typography.bodyMedium)
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
                     TagChip(if (persona.isPreset) "预置" else "自定义")
                     milestone?.let { TagChip(it) }
                     TagChip(if (persona.relationshipEnabled) "感情发展开" else "感情发展关")
                 }
-            }
-            Column(horizontalAlignment = Alignment.End) {
-                TextButton(onClick = onActivate, enabled = !active) {
-                    Text(if (active) "已启用" else "切换")
-                }
-                androidx.compose.foundation.layout.Box {
-                    IconButton(onClick = { menuOpen = true }) {
-                        Icon(Icons.Filled.MoreVert, contentDescription = "更多操作：${persona.name}")
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = onActivate, enabled = !active) {
+                        Text(if (active) "已启用" else "切换")
                     }
-                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                        DropdownMenuItem(
-                            text = { Text("更换头像") },
-                            onClick = {
-                                menuOpen = false
-                                onPickAvatar()
-                            },
-                        )
-                        if (!persona.avatarUri.isNullOrBlank()) {
-                            DropdownMenuItem(
-                                text = { Text("恢复默认头像") },
-                                onClick = {
-                                    menuOpen = false
-                                    onResetAvatar()
-                                },
-                            )
+                    Spacer(Modifier.weight(1f))
+                    Box {
+                        IconButton(onClick = { menuOpen = true }) {
+                            Icon(Icons.Filled.MoreVert, contentDescription = "更多操作：${persona.name}")
                         }
-                        if (!persona.isPreset) {
+                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                             DropdownMenuItem(
-                                text = { Text("编辑") },
+                                text = { Text("更换头像") },
                                 onClick = {
                                     menuOpen = false
-                                    onEdit()
+                                    onPickAvatar()
                                 },
                             )
-                            DropdownMenuItem(
-                                text = { Text("删除") },
-                                onClick = {
-                                    menuOpen = false
-                                    onDelete()
-                                },
-                            )
+                            if (!persona.avatarUri.isNullOrBlank()) {
+                                DropdownMenuItem(
+                                    text = { Text("恢复默认头像") },
+                                    onClick = {
+                                        menuOpen = false
+                                        onResetAvatar()
+                                    },
+                                )
+                            }
+                            if (!persona.isPreset) {
+                                DropdownMenuItem(
+                                    text = { Text("编辑") },
+                                    onClick = {
+                                        menuOpen = false
+                                        onEdit()
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("删除") },
+                                    onClick = {
+                                        menuOpen = false
+                                        onDelete()
+                                    },
+                                )
+                            }
                         }
                     }
                 }
             }
+            // 右侧：头像放卡片最右，点击头像也弹出同一个「更换头像 / 恢复默认头像」菜单。
+            PersonaAvatar(
+                persona = persona,
+                size = 56.dp,
+                onClick = { menuOpen = true },
+            )
         }
     }
 }
