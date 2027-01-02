@@ -3,14 +3,6 @@ package com.yanwenzi.peixue.ui.screens
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,6 +15,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -35,10 +29,13 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -65,6 +62,7 @@ import com.yanwenzi.peixue.ui.dialogs.EmotionLogDialog
 import com.yanwenzi.peixue.ui.dialogs.ExpressionReviewDialog
 import com.yanwenzi.peixue.ui.dialogs.MemoryEditDialog
 import com.yanwenzi.peixue.ui.navigation.PersonaTab
+import com.yanwenzi.peixue.ui.navigation.personaTabIndicatorPosition
 import com.yanwenzi.peixue.ui.state.PersonaDetailUiState
 import com.yanwenzi.peixue.ui.util.FAMILIARITY_DAILY_CAP
 import com.yanwenzi.peixue.ui.util.RESONANCE_DAILY_CAP
@@ -98,6 +96,29 @@ fun PersonaDetailScreen(
     modifier: Modifier = Modifier,
 ) {
     var avatarMenuOpen by remember { mutableStateOf(false) }
+    // 4 个 tab 放进 HorizontalPager：支持左右滑动；初始页由路由 tab（rememberSaveable 恢复）决定。
+    val pagerState = rememberPagerState(
+        initialPage = tab.ordinal,
+        pageCount = { PersonaTab.entries.size },
+    )
+    val scope = rememberCoroutineScope()
+    val currentTab by rememberUpdatedState(tab)
+    val currentOnTabChange by rememberUpdatedState(onTabChange)
+
+    // 翻页（包括手指滑动）后同步当前 tab，供路由 rememberSaveable 保存。
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.currentPage }.collect { page ->
+            val target = PersonaTab.entries[page]
+            if (target != currentTab) currentOnTabChange(target)
+        }
+    }
+    // 外部（如路由恢复）指定 tab 时同步 pager 位置。
+    LaunchedEffect(tab) {
+        if (!pagerState.isScrollInProgress && pagerState.currentPage != tab.ordinal) {
+            pagerState.scrollToPage(tab.ordinal)
+        }
+    }
+
     Column(modifier = modifier.fillMaxSize()) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
@@ -123,24 +144,25 @@ fun PersonaDetailScreen(
                 )
             }
         }
-        PersonaTabRow(selected = tab, onSelect = onTabChange)
-        ScreenStatus(state)
-        AnimatedContent(
-            targetState = tab,
-            transitionSpec = {
-                // 按 tab 顺序决定横向方向：往后（资料→记忆→日记→统计）新页从右滑入，往前反向。
-                val forward = targetState.ordinal >= initialState.ordinal
-                val enterSlide = slideInHorizontally(tween(200, easing = FastOutSlowInEasing)) { width ->
-                    if (forward) width else -width
+        PersonaTabRow(
+            position = personaTabIndicatorPosition(
+                currentPage = pagerState.currentPage,
+                currentPageOffsetFraction = pagerState.currentPageOffsetFraction,
+            ),
+            onSelect = { target ->
+                if (pagerState.currentPage != target.ordinal) {
+                    scope.launch { pagerState.animateScrollToPage(target.ordinal) }
                 }
-                val exitSlide = slideOutHorizontally(tween(200, easing = FastOutSlowInEasing)) { width ->
-                    if (forward) -width else width
-                }
-                (enterSlide + fadeIn(tween(200))) togetherWith (exitSlide + fadeOut(tween(160)))
             },
-            label = "persona-tab",
-        ) { current ->
-            when (current) {
+        )
+        ScreenStatus(state)
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier.fillMaxSize(),
+            beyondViewportPageCount = 1,
+            key = { page -> PersonaTab.entries[page].route },
+        ) { page ->
+            when (PersonaTab.entries[page]) {
                 PersonaTab.PROFILE -> PersonaProfileTab(
                     state = state,
                     onToggleRelationship = onToggleRelationship,

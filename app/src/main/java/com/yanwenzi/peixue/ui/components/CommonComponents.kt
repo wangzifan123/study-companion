@@ -24,12 +24,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import com.yanwenzi.peixue.domain.model.Persona
 import com.yanwenzi.peixue.ui.navigation.MainTab
 import com.yanwenzi.peixue.ui.navigation.PersonaTab
+import com.yanwenzi.peixue.ui.navigation.mainTabSelectionFraction
 import com.yanwenzi.peixue.ui.state.ScreenUiState
 import com.yanwenzi.peixue.ui.util.rememberUriImageBitmap
 
@@ -96,7 +97,7 @@ fun MainBottomBar(position: Float, onSelect: (Int) -> Unit) {
             )
             Row(modifier = Modifier.fillMaxWidth().fillMaxHeight()) {
                 tabs.forEachIndexed { index, tab ->
-                    val fraction = com.yanwenzi.peixue.ui.navigation.mainTabSelectionFraction(clampedPosition, index)
+                    val fraction = mainTabSelectionFraction(clampedPosition, index)
                     val selected = fraction > 0.5f
                     val tint = lerp(
                         MaterialTheme.colorScheme.onSurfaceVariant,
@@ -287,16 +288,56 @@ fun StatTile(
     }
 }
 
+/**
+ * 人物详情顶部 4 个 tab（资料/记忆/日记/统计）。
+ * [position] 是 HorizontalPager 的连续位置（0..3），下划线与文字颜色随左右滑动实时跟手，
+ * 点 tab 由调用方用 animateScrollToPage 平滑切页。
+ */
 @Composable
-fun PersonaTabRow(selected: PersonaTab, onSelect: (PersonaTab) -> Unit, modifier: Modifier = Modifier) {
-    TabRow(selectedTabIndex = selected.ordinal, modifier = modifier) {
-        PersonaTab.entries.forEach { tab ->
-            Tab(
-                selected = selected == tab,
-                onClick = { onSelect(tab) },
-                text = { Text(tab.label) },
+fun PersonaTabRow(position: Float, onSelect: (PersonaTab) -> Unit, modifier: Modifier = Modifier) {
+    val tabs = PersonaTab.entries
+    val clampedPosition = position.coerceIn(0f, (tabs.size - 1).toFloat())
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surface),
+    ) {
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val itemWidth = maxWidth / tabs.size
+            Row(modifier = Modifier.fillMaxWidth()) {
+                tabs.forEachIndexed { index, tab ->
+                    val fraction = mainTabSelectionFraction(clampedPosition, index)
+                    val selected = fraction >= 0.5f
+                    val tint = lerp(
+                        MaterialTheme.colorScheme.onSurfaceVariant,
+                        MaterialTheme.colorScheme.primary,
+                        fraction,
+                    )
+                    Tab(
+                        selected = selected,
+                        onClick = { onSelect(tab) },
+                        modifier = Modifier.weight(1f),
+                        selectedContentColor = tint,
+                        unselectedContentColor = tint,
+                        text = {
+                            Text(
+                                tab.label,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                            )
+                        },
+                    )
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .offset(x = itemWidth * clampedPosition)
+                    .width(itemWidth)
+                    .height(2.dp)
+                    .background(MaterialTheme.colorScheme.primary),
             )
         }
+        HorizontalDivider()
     }
 }
 

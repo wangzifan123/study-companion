@@ -50,4 +50,23 @@ class MainTabPagerTest {
         val b = mainTabSelectionFraction(0.4f, 1)
         assertEquals(1f, a + b, 0.0001f)
     }
+
+    @Test
+    fun `persona tab pager keeps four tabs and indicator follows swipe continuously`() {
+        assertEquals(listOf("资料", "记忆", "日记", "统计"), PersonaTab.entries.map { it.label })
+        assertEquals(PersonaTab.MEMORY, PersonaTab.fromRoute("memory"))
+        assertEquals(PersonaTab.PROFILE, PersonaTab.fromRoute("unknown"))
+        assertEquals(PersonaTab.PROFILE, PersonaTab.fromRoute(null))
+
+        // 停在整页上
+        assertEquals(0f, personaTabIndicatorPosition(0, 0f), 0.0001f)
+        assertEquals(3f, personaTabIndicatorPosition(3, 0f), 0.0001f)
+        // 滑动过程中连续跟手（跨页时两段连续）
+        assertEquals(1.4f, personaTabIndicatorPosition(1, 0.4f), 0.0001f)
+        assertEquals(1.4f, personaTabIndicatorPosition(2, -0.6f), 0.0001f)
+        assertEquals(2.5f, personaTabIndicatorPosition(2, 0.5f), 0.0001f)
+        // 越界夹回 0..3
+        assertEquals(0f, personaTabIndicatorPosition(0, -0.3f), 0.0001f)
+        assertEquals(3f, personaTabIndicatorPosition(3, 0.3f), 0.0001f)
+    }
 }
