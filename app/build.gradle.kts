@@ -18,7 +18,19 @@ android {
         versionName = "0.1.0"
     }
 
+    signingConfigs {
+        create("stableDebug") {
+            storeFile = rootProject.file("keystore/peixue-debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("stableDebug")
+        }
         release {
             isMinifyEnabled = false
             proguardFiles(
