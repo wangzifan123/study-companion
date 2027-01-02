@@ -1,5 +1,8 @@
 package com.yanwenzi.peixue.ui.navigation
 
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -22,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -111,8 +115,8 @@ fun PeixueApp(repositories: AppRepositories) {
             ) {
                 composable(
                     AppRoute.Messages.route,
-                    enterTransition = { fadeIn(tween(120)) },
-                    exitTransition = { fadeOut(tween(120)) },
+                    enterTransition = { mainTabEnterTransition() },
+                    exitTransition = { mainTabExitTransition() },
                 ) {
                     val factory = remember(repositories) {
                         PeixueViewModelFactory(repositories, permissionInspector, providerStore = providerStore)
@@ -127,8 +131,8 @@ fun PeixueApp(repositories: AppRepositories) {
                 }
                 composable(
                     AppRoute.Today.route,
-                    enterTransition = { fadeIn(tween(120)) },
-                    exitTransition = { fadeOut(tween(120)) },
+                    enterTransition = { mainTabEnterTransition() },
+                    exitTransition = { mainTabExitTransition() },
                 ) {
                     val factory = remember(repositories) {
                         PeixueViewModelFactory(repositories, permissionInspector, providerStore = providerStore)
@@ -143,8 +147,8 @@ fun PeixueApp(repositories: AppRepositories) {
                 }
                 composable(
                     AppRoute.Contacts.route,
-                    enterTransition = { fadeIn(tween(120)) },
-                    exitTransition = { fadeOut(tween(120)) },
+                    enterTransition = { mainTabEnterTransition() },
+                    exitTransition = { mainTabExitTransition() },
                 ) {
                     val factory = remember(repositories) {
                         PeixueViewModelFactory(repositories, permissionInspector, providerStore = providerStore)
@@ -161,8 +165,8 @@ fun PeixueApp(repositories: AppRepositories) {
                 }
                 composable(
                     AppRoute.Settings.route,
-                    enterTransition = { fadeIn(tween(120)) },
-                    exitTransition = { fadeOut(tween(120)) },
+                    enterTransition = { mainTabEnterTransition() },
+                    exitTransition = { mainTabExitTransition() },
                 ) {
                     val factory = remember(repositories) {
                         PeixueViewModelFactory(repositories, permissionInspector, providerStore = providerStore)
@@ -276,6 +280,33 @@ fun PeixueApp(repositories: AppRepositories) {
             }
         }
     }
+}
+
+/**
+ * 主 tab 横向滑动方向与时长：
+ * 往右 tab（目标序号更大）= 新页从左滑入、旧页向右退出；往左反向。
+ * 时长按跨度：1 格 220ms、2 格 280ms、3 格 340ms，叠加淡入淡出。
+ */
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.mainTabEnterTransition(): EnterTransition {
+    val from = mainTabIndex(initialState.destination.route)
+    val to = mainTabIndex(targetState.destination.route)
+    if (from < 0 || to < 0 || from == to) return fadeIn(tween(120))
+    val duration = mainTabTransitionDurationMillis(from, to)
+    val forward = to > from
+    return slideInHorizontally(tween(duration, easing = FastOutSlowInEasing)) { width ->
+        if (forward) -width else width
+    } + fadeIn(tween(duration))
+}
+
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.mainTabExitTransition(): ExitTransition {
+    val from = mainTabIndex(initialState.destination.route)
+    val to = mainTabIndex(targetState.destination.route)
+    if (from < 0 || to < 0 || from == to) return fadeOut(tween(120))
+    val duration = mainTabTransitionDurationMillis(from, to)
+    val forward = to > from
+    return slideOutHorizontally(tween(duration, easing = FastOutSlowInEasing)) { width ->
+        if (forward) width else -width
+    } + fadeOut(tween(duration))
 }
 
 private fun NavHostController.openChat() {

@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
@@ -21,10 +22,14 @@ import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -52,15 +57,22 @@ import com.yanwenzi.peixue.ui.components.BannerTone
 import com.yanwenzi.peixue.ui.components.ConfirmDialog
 import com.yanwenzi.peixue.ui.components.InfoBanner
 import com.yanwenzi.peixue.ui.components.ProviderPresetCardItem
-import com.yanwenzi.peixue.ui.components.ProviderPresetGrid
 import com.yanwenzi.peixue.ui.components.ScreenStatus
 import com.yanwenzi.peixue.ui.components.TagChip
+import com.yanwenzi.peixue.ui.components.providerPresetRows
 import com.yanwenzi.peixue.ui.state.ModelSettingsUiState
 import com.yanwenzi.peixue.ui.system.API_PROVIDER_PRESETS
 import com.yanwenzi.peixue.ui.system.ApiProvider
 import com.yanwenzi.peixue.ui.system.presetById
 import com.yanwenzi.peixue.ui.viewmodel.ModelSettingsViewModel
 import kotlinx.coroutines.delay
+
+/** 预设卡片数据只构建一次：卡片是 @Immutable 的，滚动时不需要反复新建对象。 */
+private val PRESET_CARD_ITEMS: List<ProviderPresetCardItem> = API_PROVIDER_PRESETS.map { preset ->
+    ProviderPresetCardItem(id = preset.id, name = preset.name, baseUrl = preset.baseUrl)
+}
+private val CUSTOM_PRESET_CARD = ProviderPresetCardItem(id = null, name = "自定义", baseUrl = "手动填写 Base URL")
+private val ADD_PROVIDER_PRESET_ITEMS: List<ProviderPresetCardItem> = PRESET_CARD_ITEMS + CUSTOM_PRESET_CARD
 
 /**
  * 模型设置：先看已有的供应商列表，再添加新的供应商；启用哪一个就会同步进接口设置。
@@ -136,7 +148,6 @@ fun ModelProvidersScreen(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ProviderList(
     state: ModelSettingsUiState,
@@ -169,18 +180,16 @@ private fun ProviderList(
                 onDelete = { onDelete(provider) },
             )
         }
-        item {
+        item(key = "add-provider-title") {
             Text("添加新的供应商", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
         }
-        item {
-            ProviderPresetGrid(
-                items = API_PROVIDER_PRESETS.map { preset ->
-                    ProviderPresetCardItem(id = preset.id, name = preset.name, baseUrl = preset.baseUrl)
-                } + ProviderPresetCardItem(id = null, name = "自定义", baseUrl = "手动填写 Base URL"),
-                selectedId = null,
-                onSelect = { presetId -> onStartCreate(presetId) },
-            )
-        }
+        // 预设按行拆成 LazyColumn 的扁平 item：滚到这一屏才组合对应行，不再一次性组合 9 张卡。
+        providerPresetRows(
+            presets = ADD_PROVIDER_PRESET_ITEMS,
+            selectedId = null,
+            onSelect = { presetId -> onStartCreate(presetId) },
+            keyPrefix = "add-provider-preset",
+        )
     }
 }
 
@@ -244,7 +253,7 @@ private fun ProviderCard(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 private fun ProviderEditor(
     state: ModelSettingsUiState,
@@ -257,6 +266,7 @@ private fun ProviderEditor(
 ) {
     val draft = state.draft ?: return
     var showKey by rememberSaveable { mutableStateOf(false) }
+    var modelMenuExpanded by remember { mutableStateOf(false) }
     val preset = presetById(state.draftPresetId)
 
     // 地址或密钥变了就自动重新拉一次模型列表（防抖 600ms）。
@@ -272,15 +282,12 @@ private fun ProviderEditor(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item {
-            ProviderPresetGrid(
-                items = API_PROVIDER_PRESETS.map { item ->
-                    ProviderPresetCardItem(id = item.id, name = item.name, baseUrl = item.baseUrl)
-                },
-                selectedId = state.draftPresetId,
-                onSelect = { presetId -> presetId?.let(onApplyPreset) },
-            )
-        }
+        providerPresetRows(
+            presets = PRESET_CARD_ITEMS,
+            selectedId = state.draftPresetId,
+            onSelect = { presetId -> presetId?.let(onApplyPreset) },
+            keyPrefix = "editor-provider-preset",
+        )
         item {
             OutlinedTextField(
                 value = draft.name,
@@ -320,19 +327,65 @@ private fun ProviderEditor(
             )
         }
         item {
-            OutlinedTextField(
-                value = draft.model,
-                onValueChange = { value -> onDraftChange { it.copy(model = value) } },
-                label = { Text("模型") },
-                placeholder = { Text("点下面的名字选用，或手动填写") },
-                singleLine = true,
-                trailingIcon = {
-                    IconButton(onClick = onFetchModels, enabled = !state.isFetchingModels) {
-                        Icon(Icons.Filled.Refresh, contentDescription = "获取模型列表")
+            val hasModelOptions = draft.models.isNotEmpty()
+            val menuExpanded = modelMenuExpanded && hasModelOptions
+            ExposedDropdownMenuBox(
+                expanded = menuExpanded,
+                onExpandedChange = { if (hasModelOptions) modelMenuExpanded = !modelMenuExpanded },
+            ) {
+                OutlinedTextField(
+                    value = draft.model,
+                    onValueChange = { value -> onDraftChange { it.copy(model = value) } },
+                    label = { Text("模型") },
+                    placeholder = { Text("点右侧箭头选用已拉取的模型，或手动填写") },
+                    singleLine = true,
+                    trailingIcon = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(onClick = onFetchModels, enabled = !state.isFetchingModels) {
+                                Icon(Icons.Filled.Refresh, contentDescription = "获取模型列表")
+                            }
+                            ExposedDropdownMenuDefaults.TrailingIcon(expanded = menuExpanded)
+                        }
+                    },
+                    modifier = Modifier
+                        .menuAnchor(MenuAnchorType.PrimaryEditable)
+                        .fillMaxWidth(),
+                )
+                ExposedDropdownMenu(
+                    expanded = menuExpanded,
+                    onDismissRequest = { modelMenuExpanded = false },
+                ) {
+                    draft.models.take(120).forEach { model ->
+                        val selected = model == draft.model
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    model,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = if (selected) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.onSurface,
+                                )
+                            },
+                            onClick = {
+                                onDraftChange { it.copy(model = model) }
+                                modelMenuExpanded = false
+                            },
+                            leadingIcon = if (selected) {
+                                {
+                                    Icon(
+                                        Icons.Filled.Check,
+                                        contentDescription = "当前模型",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                            } else {
+                                null
+                            },
+                        )
                     }
-                },
-                modifier = Modifier.fillMaxWidth(),
-            )
+                }
+            }
         }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

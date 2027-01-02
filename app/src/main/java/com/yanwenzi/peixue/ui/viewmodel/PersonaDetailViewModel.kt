@@ -115,6 +115,15 @@ class PersonaDetailViewModel(
         repositories.persona.setRelationshipEnabled(personaId, enabled)
     }
 
+    /**
+     * 换头像：[avatarUri] 传 null 表示恢复默认（名字首字）。
+     * 与其他页面共用 persona 仓库，写回后列表 / 聊天顶栏 / 消息页会一起更新。
+     */
+    fun updateAvatar(avatarUri: String?) = launchGuarded {
+        val current = repositories.persona.getPersona(personaId) ?: return@launchGuarded
+        repositories.persona.upsertPersona(current.copy(avatarUri = avatarUri))
+    }
+
     fun addMemory(content: String, keywords: List<String>, level: MemoryLevel, importance: Float) {
         if (content.isBlank()) return
         launchGuarded {

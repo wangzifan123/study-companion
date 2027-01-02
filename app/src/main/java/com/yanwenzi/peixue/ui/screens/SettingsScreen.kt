@@ -10,6 +10,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -152,43 +153,49 @@ fun SettingsScreen(
                 })
 
                 else -> {
-                    TopAppBar(
-                        title = { Text(current.title) },
-                        navigationIcon = {
-                            IconButton(onClick = { category = null }) {
-                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回设置")
+                    // 顶栏在上、内容在下：内容区用 weight(1f) 吃掉剩余高度，
+                    // 不再像以前那样把 LazyColumn 和 TopAppBar 叠在同一个 Box 里互相遮挡。
+                    Column(Modifier.fillMaxSize()) {
+                        TopAppBar(
+                            title = { Text(current.title) },
+                            navigationIcon = {
+                                IconButton(onClick = { category = null }) {
+                                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回设置")
+                                }
+                            },
+                        )
+                        Box(Modifier.weight(1f).fillMaxWidth()) {
+                            when (current) {
+                                SettingsCategory.PERMISSION -> PermissionSection(
+                                    state = state,
+                                    onProbeRoot = onProbeRoot,
+                                    onOpenNotificationListenerSettings = onOpenNotificationListenerSettings,
+                                    onOpenAppNotificationSettings = onOpenAppNotificationSettings,
+                                    onSync = onSync,
+                                )
+
+                                SettingsCategory.REMINDER -> ReminderSection(
+                                    state = state,
+                                    onSchedulesChange = onSchedulesChange,
+                                    onCheckInChange = onCheckInChange,
+                                )
+
+                                SettingsCategory.EXPRESSION -> ExpressionSection(
+                                    state = state,
+                                    onExpressionChange = onExpressionChange,
+                                )
+
+                                SettingsCategory.DATA -> DataSection(
+                                    state = state,
+                                    onExportBackup = onExportBackup,
+                                    onImportBackup = onImportBackup,
+                                    onClearAllData = onClearAllData,
+                                )
+
+                                SettingsCategory.ABOUT -> AboutSection(onOpenOnboarding = onOpenOnboarding)
+                                SettingsCategory.MODEL -> Unit
                             }
-                        },
-                    )
-                    when (current) {
-                        SettingsCategory.PERMISSION -> PermissionSection(
-                            state = state,
-                            onProbeRoot = onProbeRoot,
-                            onOpenNotificationListenerSettings = onOpenNotificationListenerSettings,
-                            onOpenAppNotificationSettings = onOpenAppNotificationSettings,
-                            onSync = onSync,
-                        )
-
-                        SettingsCategory.REMINDER -> ReminderSection(
-                            state = state,
-                            onSchedulesChange = onSchedulesChange,
-                            onCheckInChange = onCheckInChange,
-                        )
-
-                        SettingsCategory.EXPRESSION -> ExpressionSection(
-                            state = state,
-                            onExpressionChange = onExpressionChange,
-                        )
-
-                        SettingsCategory.DATA -> DataSection(
-                            state = state,
-                            onExportBackup = onExportBackup,
-                            onImportBackup = onImportBackup,
-                            onClearAllData = onClearAllData,
-                        )
-
-                        SettingsCategory.ABOUT -> AboutSection(onOpenOnboarding = onOpenOnboarding)
-                        SettingsCategory.MODEL -> Unit
+                        }
                     }
                 }
             }
