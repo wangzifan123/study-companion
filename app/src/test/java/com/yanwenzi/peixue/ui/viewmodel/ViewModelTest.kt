@@ -1,11 +1,13 @@
 package com.yanwenzi.peixue.ui.viewmodel
 
 import com.yanwenzi.peixue.data.fake.FakeAppContainer
+import com.yanwenzi.peixue.domain.model.ApiSettings
 import com.yanwenzi.peixue.domain.model.Attachment
 import com.yanwenzi.peixue.domain.model.ExpressionReviewAction
 import com.yanwenzi.peixue.domain.model.ExpressionRuleState
 import com.yanwenzi.peixue.domain.model.MemoryLevel
 import com.yanwenzi.peixue.domain.model.TaskStatus
+import com.yanwenzi.peixue.ui.system.InMemoryProviderStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -148,6 +150,117 @@ class ViewModelTest {
         assertNotNull(savedId)
         val personas = container.repositories.persona.observePersonas().first()
         assertTrue(personas.any { it.id == savedId && it.name == "阿栀" && !it.isPreset })
+    }
+
+    @Test
+    fun `onboarding starts from step one on a fresh install and finishes the flow`() = vmTest {
+        val container = FakeAppContainer(today = LocalDate.now(), now = Instant.now(), onboardingCompleted = false)
+        val viewModel = OnboardingViewModel(container.repositories)
+
+        val start = viewModel.state.first { !it.isLoading }
+        assertEquals(0, start.step)
+        assertFalse(start.isReplay)
+        assertTrue(start.canContinue)
+
+        viewModel.next()
+        advanceUntilIdle()
+        assertEquals(1, viewModel.state.first { it.step == 1 }.step)
+        assertFalse(container.repositories.settings.getSettings().onboarding.completed)
+
+        viewModel.selectPersona("persona-mentor")
+        viewModel.next()
+        advanceUntilIdle()
+        viewModel.next()
+        advanceUntilIdle()
+        assertEquals(3, viewModel.state.first { it.step == 3 && !it.isLoading }.step)
+
+        var done = false
+        viewModel.finish { done = true }
+        advanceUntilIdle()
+        assertTrue(done)
+        val settings = container.repositories.settings.getSettings()
+        assertEquals(3, settings.onboarding.currentStep)
+        assertTrue(settings.onboarding.completed)
+        assertEquals("persona-mentor", settings.activePersonaId)
+    }
+
+    @Test
+    fun `replaying onboarding from settings starts at step one and can be left any time`() = vmTest {
+        val container = container() // 默认已完成引导
+        val viewModel = OnboardingViewModel(container.repositories)
+
+        val start = viewModel.state.first { !it.isLoading }
+        assertEquals(0, start.step)
+        assertTrue(start.isReplay)
+
+        viewModel.next()
+        advanceUntilIdle()
+        assertEquals(1, viewModel.state.first { it.step == 1 }.step)
+        // 重走期间 completed 保持为 true，中途退出不会被强制弹回引导页。
+        assertTrue(container.repositories.settings.getSettings().onboarding.completed)
+    }
+
+    @Test
+    fun `contacts can change and reset a persona avatar`() = vmTest {
+        val container = container()
+        val viewModel = ContactsViewModel(container.repositories)
+        val persona = container.repositories.persona.observePersonas().first().first()
+
+        viewModel.updateAvatar(persona, "content://avatar/1")
+        advanceUntilIdle()
+        val changed = container.repositories.persona.observePersonas().first().first { it.id == persona.id }
+        assertEquals("content://avatar/1", changed.avatarUri)
+
+        viewModel.updateAvatar(changed, null)
+        advanceUntilIdle()
+        assertNull(container.repositories.persona.observePersonas().first().first { it.id == persona.id }.avatarUri)
+    }
+
+    @Test
+    fun `conversation list has one row per persona and opens chat`() = vmTest {
+        val container = container()
+        val viewModel = ConversationListViewModel(container.repositories)
+        val personas = container.repositories.persona.observePersonas().first()
+
+        val state = viewModel.state.first { it.conversations.size == personas.size }
+        assertEquals(personas.size, state.conversations.size)
+        assertTrue(state.conversations.any { it.isActive })
+
+        var opened = false
+        viewModel.open("persona-mentor") { opened = true }
+        advanceUntilIdle()
+        assertTrue(opened)
+        val after = viewModel.state.first { it.conversations.firstOrNull { row -> row.isActive }?.persona?.id == "persona-mentor" }
+        assertEquals("persona-mentor", after.conversations.first { it.isActive }.persona.id)
+    }
+
+    @Test
+    fun `model settings adopts the existing api and saves a new provider`() = vmTest {
+        val container = container()
+        val store = InMemoryProviderStore()
+        container.repositories.settings.updateApiSettings(
+            ApiSettings(baseUrl = "https://api.deepseek.com/v1", apiKey = "k", model = "deepseek-chat"),
+        )
+        val viewModel = ModelSettingsViewModel(container.repositories, store)
+
+        val adopted = viewModel.state.first { it.providers.size == 1 }
+        assertEquals("DeepSeek", adopted.providers.first().name)
+        assertEquals(adopted.providers.first().id, adopted.activeId)
+
+        viewModel.startCreate("moonshot")
+        viewModel.updateDraft { it.copy(apiKey = "k2", model = "moonshot-v1-8k") }
+        viewModel.saveDraft()
+        advanceUntilIdle()
+
+        val saved = viewModel.state.first { it.providers.size == 2 && it.draft == null }
+        val moonshot = saved.providers.first { it.name == "Moonshot Kimi" }
+        viewModel.setActive(moonshot.id)
+        advanceUntilIdle()
+
+        val api = container.repositories.settings.getSettings().api
+        assertEquals("https://api.moonshot.cn/v1", api.baseUrl)
+        assertEquals("moonshot-v1-8k", api.model)
+        assertEquals("k2", api.apiKey)
     }
 
     @Test

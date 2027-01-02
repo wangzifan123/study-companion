@@ -1,5 +1,8 @@
 package com.yanwenzi.peixue.ui.screens
 
+import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -34,6 +37,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -61,6 +65,8 @@ fun ContactsScreen(
     modifier: Modifier = Modifier,
     onEditCustom: (String) -> Unit = {},
     onDeleteCustom: (Persona) -> Unit = {},
+    onPickAvatar: (Persona) -> Unit = {},
+    onResetAvatar: (Persona) -> Unit = {},
 ) {
     var pendingDelete by remember { mutableStateOf<Persona?>(null) }
 
@@ -86,6 +92,8 @@ fun ContactsScreen(
                 onActivate = { onActivate(persona.id) },
                 onEdit = { onEditCustom(persona.id) },
                 onDelete = { pendingDelete = persona },
+                onPickAvatar = { onPickAvatar(persona) },
+                onResetAvatar = { onResetAvatar(persona) },
             )
         }
         item {
@@ -120,6 +128,8 @@ private fun PersonaCard(
     onActivate: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
+    onPickAvatar: () -> Unit,
+    onResetAvatar: () -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     Card(
@@ -165,12 +175,28 @@ private fun PersonaCard(
                 TextButton(onClick = onActivate, enabled = !active) {
                     Text(if (active) "已启用" else "切换")
                 }
-                if (!persona.isPreset) {
-                    androidx.compose.foundation.layout.Box {
-                        IconButton(onClick = { menuOpen = true }) {
-                            Icon(Icons.Filled.MoreVert, contentDescription = "更多操作：${persona.name}")
+                androidx.compose.foundation.layout.Box {
+                    IconButton(onClick = { menuOpen = true }) {
+                        Icon(Icons.Filled.MoreVert, contentDescription = "更多操作：${persona.name}")
+                    }
+                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        DropdownMenuItem(
+                            text = { Text("更换头像") },
+                            onClick = {
+                                menuOpen = false
+                                onPickAvatar()
+                            },
+                        )
+                        if (!persona.avatarUri.isNullOrBlank()) {
+                            DropdownMenuItem(
+                                text = { Text("恢复默认头像") },
+                                onClick = {
+                                    menuOpen = false
+                                    onResetAvatar()
+                                },
+                            )
                         }
-                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        if (!persona.isPreset) {
                             DropdownMenuItem(
                                 text = { Text("编辑") },
                                 onClick = {
@@ -204,6 +230,19 @@ fun ContactsRoute(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    var pendingAvatarPersona by remember { mutableStateOf<Persona?>(null) }
+
+    val avatarLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val persona = pendingAvatarPersona
+        pendingAvatarPersona = null
+        if (uri == null || persona == null) return@rememberLauncherForActivityResult
+        runCatching {
+            context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        viewModel.updateAvatar(persona, uri.toString())
+        scope.launch { snackbarHostState.showSnackbar("已更换「${persona.name}」的头像") }
+    }
 
     ContactsScreen(
         state = state,
@@ -218,6 +257,14 @@ fun ContactsRoute(
         onDeleteCustom = { persona ->
             viewModel.deletePersona(persona)
             scope.launch { snackbarHostState.showSnackbar("已删除「${persona.name}」") }
+        },
+        onPickAvatar = { persona ->
+            pendingAvatarPersona = persona
+            avatarLauncher.launch(arrayOf("image/*"))
+        },
+        onResetAvatar = { persona ->
+            viewModel.updateAvatar(persona, null)
+            scope.launch { snackbarHostState.showSnackbar("已恢复默认头像") }
         },
         modifier = modifier,
     )

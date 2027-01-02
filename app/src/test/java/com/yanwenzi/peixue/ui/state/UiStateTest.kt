@@ -8,6 +8,7 @@ import com.yanwenzi.peixue.domain.model.Persona
 import com.yanwenzi.peixue.domain.model.StudyProfile
 import com.yanwenzi.peixue.domain.model.TaskItem
 import com.yanwenzi.peixue.domain.model.TaskStatus
+import com.yanwenzi.peixue.ui.system.ApiProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -30,11 +31,32 @@ class UiStateTest {
         assertTrue(base.copy(step = 1, selectedPersonaId = "persona-friend").canContinue)
 
         assertTrue(base.copy(step = 2).canContinue)
+        assertFalse(base.isReplay)
 
         assertFalse(base.copy(step = 3).canContinue)
         assertTrue(
             base.copy(step = 3, profile = StudyProfile(educationLevel = "高中", dailyAvailableMinutes = 120)).canContinue,
         )
+    }
+
+    @Test
+    fun `onboarding step zero only needs an address and a model`() {
+        val base = OnboardingUiState()
+        assertFalse(base.copy(api = ApiSettings(baseUrl = "https://x/v1")).canContinue)
+        assertFalse(base.copy(api = ApiSettings(model = "m")).canContinue)
+        // 本机服务（如 Ollama）不需要 Key。
+        assertTrue(base.copy(api = ApiSettings(baseUrl = "http://127.0.0.1:11434/v1", model = "qwen")).canContinue)
+    }
+
+    @Test
+    fun `model settings draft needs a name an address and a model`() {
+        val provider = ApiProvider(id = "p", name = "DeepSeek", baseUrl = "https://api.deepseek.com/v1", model = "deepseek-chat")
+        assertFalse(ModelSettingsUiState().canSaveDraft)
+        assertFalse(ModelSettingsUiState(draft = provider.copy(name = " ")).canSaveDraft)
+        assertFalse(ModelSettingsUiState(draft = provider.copy(model = "")).canSaveDraft)
+        assertTrue(ModelSettingsUiState(draft = provider).canSaveDraft)
+        assertFalse(ModelSettingsUiState().isEditing)
+        assertTrue(ModelSettingsUiState(draft = provider).isEditing)
     }
 
     @Test

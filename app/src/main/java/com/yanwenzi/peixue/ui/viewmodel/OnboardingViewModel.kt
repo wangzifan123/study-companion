@@ -7,22 +7,30 @@ import com.yanwenzi.peixue.domain.model.OnboardingProgress
 import com.yanwenzi.peixue.domain.model.StudyProfile
 import com.yanwenzi.peixue.domain.repository.AppRepositories
 import com.yanwenzi.peixue.ui.state.OnboardingUiState
+import com.yanwenzi.peixue.ui.system.API_PROVIDER_PRESETS
 import com.yanwenzi.peixue.ui.system.ApiConnectionTester
+import com.yanwenzi.peixue.ui.system.ApiModelsResult
+import com.yanwenzi.peixue.ui.system.ApiProvider
 import com.yanwenzi.peixue.ui.system.ApiTestResult
 import com.yanwenzi.peixue.ui.system.PermissionInspector
+import com.yanwenzi.peixue.ui.system.ProviderStore
+import com.yanwenzi.peixue.ui.system.presetById
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.UUID
 
 /**
  * 首次启动 4 步。每走一步都把进度写回设置，中断后从当前步继续。
+ * 第 ① 步选好接口后会自动拉取模型列表，并把这一套接口存成第一个模型供应商。
  */
 class OnboardingViewModel(
     private val repositories: AppRepositories,
     private val permissionInspector: PermissionInspector? = null,
+    private val providerStore: ProviderStore? = null,
 ) : ViewModel() {
 
     private val local = MutableStateFlow(OnboardingUiState(isLoading = true))
@@ -35,9 +43,15 @@ class OnboardingViewModel(
             runCatching {
                 val settings = repositories.settings.getSettings()
                 val personas = repositories.persona.observePersonas().first()
+                // 已经完成过引导（从设置里「重新走一遍」进来）：从第 ① 步重新开始，并且随时可以退出。
+                val replay = settings.onboarding.completed
+                val presetId = API_PROVIDER_PRESETS
+                    .firstOrNull { it.baseUrl.trimEnd('/') == settings.api.baseUrl.trimEnd('/') }?.id
                 local.value = OnboardingUiState(
-                    step = settings.onboarding.currentStep.coerceIn(0, 3),
+                    step = if (replay) 0 else settings.onboarding.currentStep.coerceIn(0, 3),
                     api = settings.api,
+                    presetId = presetId,
+                    isReplay = replay,
                     personas = personas,
                     selectedPersonaId = settings.activePersonaId ?: personas.firstOrNull()?.id,
                     profile = settings.studyProfile,
@@ -45,6 +59,9 @@ class OnboardingViewModel(
                     postNotificationsGranted = permissionInspector?.postNotificationsGranted() ?: false,
                 )
                 if (local.value.step == 2) refreshPermissions(probeRoot = true)
+                // 只有存过真实凭据（有 Key 或命中预设）才自动拉模型，避免对占位地址发无谓请求。
+                val hasCredentials = settings.api.apiKey.isNotBlank() || presetId != null
+                if (local.value.step == 0 && settings.api.baseUrl.isNotBlank() && hasCredentials) fetchModels()
             }.onFailure { error ->
                 local.update { it.copy(isLoading = false, errorMessage = error.message) }
             }
@@ -57,7 +74,63 @@ class OnboardingViewModel(
     }
 
     fun updateApi(api: ApiSettings) {
-        local.update { it.copy(api = api, apiTestMessage = null, apiTestPassed = null) }
+        val previous = local.value.api
+        val urlChanged = previous.baseUrl.trimEnd('/') != api.baseUrl.trimEnd('/')
+        local.update {
+            it.copy(
+                api = api,
+                presetId = if (urlChanged) null else it.presetId,
+                apiTestMessage = null,
+                apiTestPassed = null,
+                availableModels = if (urlChanged) emptyList() else it.availableModels,
+                modelFetchMessage = if (urlChanged) null else it.modelFetchMessage,
+            )
+        }
+    }
+
+    /** 点一下预设：填好 Base URL，剩下只需要粘贴 Key。 */
+    fun applyPreset(presetId: String) {
+        val preset = presetById(presetId) ?: return
+        local.update { state ->
+            val api = state.api.copy(
+                baseUrl = preset.baseUrl,
+                model = if (state.api.model.isBlank() || state.presetId != preset.id) {
+                    preset.sampleModel.orEmpty()
+                } else {
+                    state.api.model
+                },
+            )
+            state.copy(
+                api = api,
+                presetId = preset.id,
+                availableModels = emptyList(),
+                apiTestMessage = null,
+                apiTestPassed = null,
+                modelFetchMessage = null,
+            )
+        }
+    }
+
+    fun fetchModels() {
+        val api = local.value.api
+        if (api.baseUrl.isBlank()) return
+        viewModelScope.launch {
+            local.update { it.copy(isFetchingModels = true, modelFetchMessage = null) }
+            when (val result = apiTester.fetchModels(api.baseUrl, api.apiKey)) {
+                is ApiModelsResult.Success -> local.update { state ->
+                    state.copy(
+                        isFetchingModels = false,
+                        availableModels = result.models,
+                        modelFetchMessage = "已拉取 ${result.models.size} 个模型，点下面的名字即可选用",
+                        api = state.api.copy(model = state.api.model.ifBlank { result.models.firstOrNull().orEmpty() }),
+                    )
+                }
+
+                is ApiModelsResult.Failure -> local.update {
+                    it.copy(isFetchingModels = false, modelFetchMessage = result.message)
+                }
+            }
+        }
     }
 
     fun testApi() {
@@ -91,10 +164,15 @@ class OnboardingViewModel(
 
     fun goToStep(step: Int) {
         val target = step.coerceIn(0, 3)
+        val leavingApiStep = local.value.step == 0 && target != 0
+        // 重走引导时不把 completed 改回 false，否则中途退出会被强制弹回引导页。
+        val keepCompleted = local.value.isReplay
         local.update { it.copy(step = target, errorMessage = null) }
         viewModelScope.launch {
-            runCatching { repositories.settings.updateOnboarding(OnboardingProgress(target, completed = false)) }
+            runCatching { repositories.settings.updateOnboarding(OnboardingProgress(target, completed = keepCompleted)) }
+                .onFailure { error -> local.update { it.copy(errorMessage = error.message) } }
         }
+        if (leavingApiStep) persistProvider()
         if (target == 2) refreshPermissions(probeRoot = true)
     }
 
@@ -133,6 +211,7 @@ class OnboardingViewModel(
                         onboarding = OnboardingProgress(currentStep = 3, completed = true),
                     ),
                 )
+                persistProviderNow()
             }.onSuccess { onDone() }
                 .onFailure { error -> local.update { it.copy(errorMessage = error.message) } }
         }
@@ -140,5 +219,44 @@ class OnboardingViewModel(
 
     fun clearError() {
         local.update { it.copy(errorMessage = null) }
+    }
+
+    /** 把第 ① 步填的接口存成模型供应商，之后在设置 → 模型设置里可以继续加。 */
+    private fun persistProvider() {
+        val store = providerStore ?: return
+        viewModelScope.launch {
+            runCatching { persistProviderNow() }
+                .onFailure { error -> local.update { it.copy(errorMessage = error.message) } }
+        }
+    }
+
+    private suspend fun persistProviderNow() {
+        val store = providerStore ?: return
+        val api = local.value.api
+        if (api.baseUrl.isBlank()) return
+        val snapshot = store.current()
+        val matched = snapshot.providers.firstOrNull { it.baseUrl.trimEnd('/') == api.baseUrl.trimEnd('/') }
+        val provider = matched?.copy(
+            apiKey = api.apiKey,
+            model = api.model,
+            visionModel = api.visionModel,
+            embeddingModel = api.embeddingModel,
+        ) ?: ApiProvider(
+            id = UUID.randomUUID().toString(),
+            name = presetById(local.value.presetId)?.name
+                ?: api.baseUrl.substringAfter("://").substringBefore('/'),
+            baseUrl = api.baseUrl,
+            apiKey = api.apiKey,
+            model = api.model,
+            visionModel = api.visionModel,
+            embeddingModel = api.embeddingModel,
+            models = local.value.availableModels,
+        )
+        store.update { current ->
+            current.copy(
+                providers = current.providers.filterNot { it.id == provider.id } + provider,
+                activeId = provider.id,
+            )
+        }
     }
 }

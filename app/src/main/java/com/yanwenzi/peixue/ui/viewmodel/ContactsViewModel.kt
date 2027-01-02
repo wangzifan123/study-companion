@@ -68,6 +68,14 @@ class ContactsViewModel(private val repositories: AppRepositories) : ViewModel()
         }
     }
 
+    /** 换头像：[avatarUri] 传 null 表示恢复成名字首字。 */
+    fun updateAvatar(persona: Persona, avatarUri: String?) {
+        viewModelScope.launch {
+            runCatching { repositories.persona.upsertPersona(persona.copy(avatarUri = avatarUri)) }
+                .onFailure { error -> transient.update { it.copy(errorMessage = error.message) } }
+        }
+    }
+
     fun clearError() {
         transient.update { it.copy(errorMessage = null) }
     }

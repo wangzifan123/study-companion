@@ -32,19 +32,25 @@ import com.yanwenzi.peixue.ui.navigation.PeixueApp
 import com.yanwenzi.peixue.ui.navigation.PersonaTab
 import com.yanwenzi.peixue.ui.screens.ChatScreen
 import com.yanwenzi.peixue.ui.screens.ContactsScreen
+import com.yanwenzi.peixue.ui.screens.ConversationListScreen
 import com.yanwenzi.peixue.ui.screens.CustomPersonaScreen
 import com.yanwenzi.peixue.ui.screens.MessageScreen
+import com.yanwenzi.peixue.ui.screens.ModelProvidersScreen
 import com.yanwenzi.peixue.ui.screens.OnboardingScreen
 import com.yanwenzi.peixue.ui.screens.PersonaDetailScreen
 import com.yanwenzi.peixue.ui.screens.SettingsScreen
 import com.yanwenzi.peixue.ui.state.ChatUiState
 import com.yanwenzi.peixue.ui.state.ContactsUiState
+import com.yanwenzi.peixue.ui.state.ConversationItem
+import com.yanwenzi.peixue.ui.state.ConversationUiState
 import com.yanwenzi.peixue.ui.state.CustomPersonaUiState
 import com.yanwenzi.peixue.ui.state.MessageUiState
+import com.yanwenzi.peixue.ui.state.ModelSettingsUiState
 import com.yanwenzi.peixue.ui.state.OnboardingUiState
 import com.yanwenzi.peixue.ui.state.PermissionUiState
 import com.yanwenzi.peixue.ui.state.PersonaDetailUiState
 import com.yanwenzi.peixue.ui.state.SettingsUiState
+import com.yanwenzi.peixue.ui.system.ApiProvider
 import com.yanwenzi.peixue.ui.theme.PeixueTheme
 import java.time.Instant
 import java.time.LocalDate
@@ -130,7 +136,6 @@ private object PreviewData {
 
     val settings = SettingsUiState(
         settings = store.settings.value.copy(api = store.settings.value.api.copy(apiKey = "demo-key")),
-        activePersonaName = activePersona.name,
         permissions = PermissionUiState(
             rootGranted = true,
             notificationAccessGranted = false,
@@ -143,6 +148,37 @@ private object PreviewData {
         step = 0,
         draft = activePersona.copy(id = "persona-custom", name = "阿栀", isPreset = false),
         presets = store.personas.value.filter { it.isPreset },
+    )
+
+    val conversations = ConversationUiState(
+        conversations = store.personas.value.map { persona ->
+            ConversationItem(
+                persona = persona,
+                lastMessage = store.messages.value.lastOrNull { it.personaId == persona.id },
+                isActive = persona.id == activePersona.id,
+            )
+        },
+    )
+
+    val modelSettings = ModelSettingsUiState(
+        providers = listOf(
+            ApiProvider(
+                id = "deepseek",
+                name = "DeepSeek",
+                baseUrl = "https://api.deepseek.com/v1",
+                apiKey = "demo-key",
+                models = listOf("deepseek-chat", "deepseek-reasoner"),
+                model = "deepseek-chat",
+            ),
+            ApiProvider(
+                id = "ollama",
+                name = "本机 Ollama",
+                baseUrl = "http://127.0.0.1:11434/v1",
+                models = listOf("qwen2.5:7b"),
+                model = "qwen2.5:7b",
+            ),
+        ),
+        activeId = "deepseek",
     )
 
     val pendingRule = store.expressionRules.value.first { it.state == ExpressionRuleState.PENDING }
@@ -216,6 +252,14 @@ fun PersonaStatsPreview() = PreviewFrame {
 @Preview(showBackground = true, widthDp = 411, heightDp = 891)
 @Composable
 fun SettingsPreview() = PreviewFrame { SettingsScreen(PreviewData.settings) }
+
+@Preview(showBackground = true, widthDp = 411, heightDp = 891)
+@Composable
+fun ConversationListPreview() = PreviewFrame { ConversationListScreen(PreviewData.conversations) }
+
+@Preview(showBackground = true, widthDp = 411, heightDp = 891)
+@Composable
+fun ModelProvidersPreview() = PreviewFrame { ModelProvidersScreen(PreviewData.modelSettings) }
 
 @Preview(showBackground = true, widthDp = 411, heightDp = 891)
 @Composable
