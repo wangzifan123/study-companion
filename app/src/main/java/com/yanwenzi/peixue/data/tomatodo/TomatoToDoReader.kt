@@ -54,8 +54,15 @@ object LibsuMountMasterShell : RootShell {
     }
 
     override fun exec(command: String): ShellOutcome = runCatching {
-        val result = newShell().newJob().add(command).exec()
-        ShellOutcome(result.code, result.out, result.err)
+        val out = ArrayList<String>()
+        val err = ArrayList<String>()
+        val shell = newShell()
+        try {
+            val result = shell.newJob().add(command).to(out, err).exec()
+            ShellOutcome(result.code, out.toList(), err.toList())
+        } finally {
+            runCatching { shell.close() }
+        }
     }.getOrElse { t ->
         ShellOutcome(-1, emptyList(), listOf(t.message ?: "shell error"))
     }
