@@ -1,5 +1,6 @@
 package com.yanwenzi.peixue.ui.components
 
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -39,10 +41,8 @@ import androidx.compose.material.icons.filled.Image
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -366,7 +366,7 @@ fun PendingAttachmentRow(
 }
 
 /**
- * 底部输入栏：「+」附件菜单入口 + 圆角输入框 + 蓝色圆形按钮。
+ * 底部胶囊输入栏：整体一个 Surface，左「+」附件入口，中间输入框，右主色圆形按钮。
  * 有内容时按钮是发送，空输入时是声波（首版不做语音，点击给提示）。
  */
 @Composable
@@ -385,60 +385,78 @@ fun ChatInputBar(
     val hasContent = draft.isNotBlank() || attachments.isNotEmpty()
     Column(modifier = modifier.fillMaxWidth()) {
         PendingAttachmentRow(attachments, onRemoveAttachment)
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.Bottom,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp)
+                .heightIn(min = 52.dp),
+            shape = RoundedCornerShape(28.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            tonalElevation = 1.dp,
         ) {
-            IconButton(onClick = onOpenAttachmentMenu, enabled = !isSending) {
-                Icon(Icons.Filled.Add, contentDescription = "添加附件：拍照、照片或文件")
-            }
-            Surface(
-                modifier = Modifier.weight(1f),
-                shape = RoundedCornerShape(28.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                    if (draft.isEmpty()) {
-                        Text(
-                            placeholder,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    BasicTextField(
-                        value = draft,
-                        onValueChange = onDraftChange,
-                        modifier = Modifier.fillMaxWidth(),
-                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
-                        maxLines = 5,
-                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                    )
+                IconButton(
+                    onClick = onOpenAttachmentMenu,
+                    enabled = !isSending,
+                    modifier = Modifier.size(40.dp),
+                ) {
+                    Icon(Icons.Filled.Add, contentDescription = "添加附件：拍照、照片或文件")
                 }
-            }
-            FilledIconButton(
-                onClick = { if (hasContent) onSend() else onVoiceClick() },
-                enabled = !isSending,
-                modifier = Modifier.size(52.dp),
-                colors = IconButtonDefaults.filledIconButtonColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
+                BasicTextField(
+                    value = draft,
+                    onValueChange = onDraftChange,
+                    modifier = Modifier.weight(1f).padding(vertical = 14.dp),
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+                    maxLines = 5,
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                    decorationBox = { innerTextField ->
+                        Box(contentAlignment = Alignment.CenterStart) {
+                            if (draft.isEmpty()) {
+                                Text(
+                                    placeholder,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            innerTextField()
+                        }
+                    },
+                )
+                Surface(
+                    onClick = { if (hasContent) onSend() else onVoiceClick() },
+                    enabled = !isSending,
+                    modifier = Modifier.size(36.dp),
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
-                ),
-            ) {
-                if (isSending) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(22.dp),
-                        strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.onPrimary,
-                    )
-                } else {
-                    Icon(
-                        if (hasContent) Icons.AutoMirrored.Filled.Send else Icons.Filled.GraphicEq,
-                        contentDescription = if (hasContent) "发送" else "语音输入（首版未接入）",
-                    )
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        if (isSending) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.onPrimary,
+                            )
+                        } else {
+                            Crossfade(
+                                targetState = hasContent,
+                                animationSpec = tween(120),
+                                label = "send-voice-icon",
+                            ) { send ->
+                                Icon(
+                                    if (send) Icons.AutoMirrored.Filled.Send else Icons.Filled.GraphicEq,
+                                    contentDescription = if (send) "发送" else "语音输入（首版未接入）",
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }

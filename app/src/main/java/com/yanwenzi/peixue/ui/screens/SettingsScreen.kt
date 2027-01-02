@@ -1,6 +1,13 @@
 package com.yanwenzi.peixue.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -121,49 +128,68 @@ fun SettingsScreen(
     BackHandler(enabled = category != null) { category = null }
 
     Column(modifier.fillMaxSize()) {
-        when (val current = category) {
-            null -> SettingsHome(state = state, onOpen = { picked ->
-                if (picked == SettingsCategory.MODEL) onOpenModelSettings() else category = picked
-            })
+        AnimatedContent(
+            targetState = category,
+            transitionSpec = {
+                when {
+                    // 从主页进入二级页：整体自右滑入淡入，旧页快速淡出。
+                    initialState == null && targetState != null ->
+                        (fadeIn(tween(220)) + slideInHorizontally(tween(220, easing = FastOutSlowInEasing)) { it / 4 }) togetherWith fadeOut(tween(90))
 
-            else -> {
-                TopAppBar(
-                    title = { Text(current.title) },
-                    navigationIcon = {
-                        IconButton(onClick = { category = null }) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回设置")
-                        }
-                    },
-                )
-                when (current) {
-                    SettingsCategory.PERMISSION -> PermissionSection(
-                        state = state,
-                        onProbeRoot = onProbeRoot,
-                        onOpenNotificationListenerSettings = onOpenNotificationListenerSettings,
-                        onOpenAppNotificationSettings = onOpenAppNotificationSettings,
-                        onSync = onSync,
+                    // 从二级页返回主页：自左滑入淡入，旧页快速淡出。
+                    targetState == null ->
+                        (fadeIn(tween(220)) + slideInHorizontally(tween(220, easing = FastOutSlowInEasing)) { -it / 4 }) togetherWith fadeOut(tween(90))
+
+                    // 二级页之间：只做交叉淡入淡出。
+                    else -> fadeIn(tween(160)) togetherWith fadeOut(tween(90))
+                }
+            },
+            label = "settings-category",
+        ) { current ->
+            when (current) {
+                null -> SettingsHome(state = state, onOpen = { picked ->
+                    if (picked == SettingsCategory.MODEL) onOpenModelSettings() else category = picked
+                })
+
+                else -> {
+                    TopAppBar(
+                        title = { Text(current.title) },
+                        navigationIcon = {
+                            IconButton(onClick = { category = null }) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回设置")
+                            }
+                        },
                     )
+                    when (current) {
+                        SettingsCategory.PERMISSION -> PermissionSection(
+                            state = state,
+                            onProbeRoot = onProbeRoot,
+                            onOpenNotificationListenerSettings = onOpenNotificationListenerSettings,
+                            onOpenAppNotificationSettings = onOpenAppNotificationSettings,
+                            onSync = onSync,
+                        )
 
-                    SettingsCategory.REMINDER -> ReminderSection(
-                        state = state,
-                        onSchedulesChange = onSchedulesChange,
-                        onCheckInChange = onCheckInChange,
-                    )
+                        SettingsCategory.REMINDER -> ReminderSection(
+                            state = state,
+                            onSchedulesChange = onSchedulesChange,
+                            onCheckInChange = onCheckInChange,
+                        )
 
-                    SettingsCategory.EXPRESSION -> ExpressionSection(
-                        state = state,
-                        onExpressionChange = onExpressionChange,
-                    )
+                        SettingsCategory.EXPRESSION -> ExpressionSection(
+                            state = state,
+                            onExpressionChange = onExpressionChange,
+                        )
 
-                    SettingsCategory.DATA -> DataSection(
-                        state = state,
-                        onExportBackup = onExportBackup,
-                        onImportBackup = onImportBackup,
-                        onClearAllData = onClearAllData,
-                    )
+                        SettingsCategory.DATA -> DataSection(
+                            state = state,
+                            onExportBackup = onExportBackup,
+                            onImportBackup = onImportBackup,
+                            onClearAllData = onClearAllData,
+                        )
 
-                    SettingsCategory.ABOUT -> AboutSection(onOpenOnboarding = onOpenOnboarding)
-                    SettingsCategory.MODEL -> Unit
+                        SettingsCategory.ABOUT -> AboutSection(onOpenOnboarding = onOpenOnboarding)
+                        SettingsCategory.MODEL -> Unit
+                    }
                 }
             }
         }
