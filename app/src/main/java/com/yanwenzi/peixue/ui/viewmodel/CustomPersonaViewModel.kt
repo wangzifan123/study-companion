@@ -23,23 +23,47 @@ import java.util.UUID
 class CustomPersonaViewModel(
     private val repositories: AppRepositories,
     private val draftPersonaId: String? = null,
+    initialPersona: Persona? = null,
 ) : ViewModel() {
 
-    private val local = MutableStateFlow(CustomPersonaUiState(isLoading = true))
+    // 进入编辑页时优先用导航传入的已加载人格同步起稿，避免先渲染一帧 loading 再出表单；
+    // 新建时也可以直接同步生成空白草稿（预置人格稍后异步补齐，只用于第 ③ 步对照）。
+    private val initialDraft: Persona? = when {
+        draftPersonaId == null -> newDraft()
+        initialPersona?.id == draftPersonaId -> initialPersona
+        else -> null
+    }
+
+    private val local = MutableStateFlow(
+        if (initialDraft != null) {
+            CustomPersonaUiState(step = 0, draft = initialDraft)
+        } else {
+            CustomPersonaUiState(isLoading = true)
+        },
+    )
     val state: StateFlow<CustomPersonaUiState> = local.asStateFlow()
 
     init {
         viewModelScope.launch {
-            runCatching {
-                val personas = repositories.persona.observePersonas().first()
-                val existing = draftPersonaId?.let { id -> personas.firstOrNull { it.id == id } }
-                local.value = CustomPersonaUiState(
-                    step = 0,
-                    draft = existing ?: newDraft(),
-                    presets = personas.filter { it.isPreset },
-                )
-            }.onFailure { error ->
-                local.update { it.copy(isLoading = false, errorMessage = error.message) }
+            if (initialDraft != null) {
+                runCatching {
+                    val personas = repositories.persona.observePersonas().first()
+                    local.update { it.copy(presets = personas.filter { persona -> persona.isPreset }) }
+                }.onFailure { error ->
+                    local.update { it.copy(errorMessage = error.message) }
+                }
+            } else {
+                runCatching {
+                    val personas = repositories.persona.observePersonas().first()
+                    val existing = draftPersonaId?.let { id -> personas.firstOrNull { it.id == id } }
+                    local.value = CustomPersonaUiState(
+                        step = 0,
+                        draft = existing ?: newDraft(),
+                        presets = personas.filter { it.isPreset },
+                    )
+                }.onFailure { error ->
+                    local.update { it.copy(isLoading = false, errorMessage = error.message) }
+                }
             }
         }
     }

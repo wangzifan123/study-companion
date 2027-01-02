@@ -32,7 +32,6 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -68,7 +67,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.yanwenzi.peixue.domain.model.Attachment
@@ -306,7 +304,7 @@ fun ChatRoute(
     )
 }
 
-/** 附件浮动卡片：拍照 / 照片 / 文件，三行等高的纯文字行，无副标题。 */
+/** 附件浮动卡片：拍照 / 照片 / 文件，一行三枚圆形图标 + 文字（QQ 加号面板式），整体约 110dp 高。 */
 @Composable
 private fun AttachmentMenuCard(
     onCamera: () -> Unit,
@@ -320,43 +318,50 @@ private fun AttachmentMenuCard(
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         shadowElevation = 6.dp,
     ) {
-        Column(Modifier.fillMaxWidth().padding(8.dp)) {
-            AttachmentMenuRow(
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 14.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AttachmentMenuAction(
                 icon = Icons.Filled.CameraAlt,
                 label = "拍照",
                 onClick = onCamera,
+                modifier = Modifier.weight(1f),
             )
-            AttachmentMenuRow(
+            AttachmentMenuAction(
                 icon = Icons.Filled.Photo,
                 label = "照片",
                 onClick = onPhoto,
+                modifier = Modifier.weight(1f),
             )
-            AttachmentMenuRow(
+            AttachmentMenuAction(
                 icon = Icons.Filled.Description,
                 label = "文件",
                 onClick = onFile,
+                modifier = Modifier.weight(1f),
             )
         }
     }
 }
 
 @Composable
-private fun AttachmentMenuRow(
+private fun AttachmentMenuAction(
     icon: ImageVector,
     label: String,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(56.dp)
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
             modifier = Modifier
-                .size(40.dp)
+                .size(48.dp)
                 .clip(CircleShape)
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh),
             contentAlignment = Alignment.Center,
@@ -364,15 +369,14 @@ private fun AttachmentMenuRow(
             Icon(
                 icon,
                 contentDescription = null,
-                modifier = Modifier.size(22.dp),
+                modifier = Modifier.size(24.dp),
             )
         }
-        Spacer(Modifier.width(16.dp))
+        Spacer(Modifier.height(6.dp))
         Text(
             label,
-            style = MaterialTheme.typography.bodyLarge,
+            style = MaterialTheme.typography.bodySmall,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
         )
     }
 }

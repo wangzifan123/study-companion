@@ -45,6 +45,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.yanwenzi.peixue.domain.model.Persona
 import com.yanwenzi.peixue.ui.navigation.MainTab
@@ -68,12 +69,15 @@ fun MainScreenHeader(title: String, subtitle: String? = null, modifier: Modifier
  * 底部主 tab 栏：保留 Material 3 NavigationBar 的观感，但选中指示器改成
  * 跟着手指位置连续移动的圆角胶囊（直接用 pager 位置计算，不做点击后的二次动画），
  * 图标与文字颜色也按选中程度连续插值。
+ *
+ * [position] 用 lambda 传入：指示器在布局（placement）阶段读取 pager 位置，
+ * 每个 tab 的着色只在各自的小作用域里重组，滑动时不会带动整条底栏重组。
  */
 @Composable
-fun MainBottomBar(position: Float, onSelect: (Int) -> Unit) {
+fun MainBottomBar(position: () -> Float, onSelect: (Int) -> Unit) {
     val tabs = MainTab.entries
     val barHeight = 64.dp
-    val clampedPosition = position.coerceIn(0f, (tabs.size - 1).toFloat())
+    val lastIndex = (tabs.size - 1).toFloat()
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainer,
         tonalElevation = 3.dp,
@@ -87,55 +91,78 @@ fun MainBottomBar(position: Float, onSelect: (Int) -> Unit) {
             val itemWidth = maxWidth / tabs.size
             val indicatorWidth = 64.dp.coerceAtMost(itemWidth - 8.dp)
             val indicatorHeight = 32.dp
-            val indicatorOffset = itemWidth * clampedPosition + (itemWidth - indicatorWidth) / 2
             Box(
                 modifier = Modifier
-                    .offset(x = indicatorOffset, y = 8.dp)
+                    .offset {
+                        val clampedPosition = position().coerceIn(0f, lastIndex)
+                        val indicatorOffset = itemWidth * clampedPosition + (itemWidth - indicatorWidth) / 2
+                        IntOffset(indicatorOffset.roundToPx(), 8.dp.roundToPx())
+                    }
                     .size(indicatorWidth, indicatorHeight)
                     .clip(RoundedCornerShape(percent = 50))
                     .background(MaterialTheme.colorScheme.secondaryContainer),
             )
             Row(modifier = Modifier.fillMaxWidth().fillMaxHeight()) {
                 tabs.forEachIndexed { index, tab ->
-                    val fraction = mainTabSelectionFraction(clampedPosition, index)
-                    val selected = fraction > 0.5f
-                    val tint = lerp(
-                        MaterialTheme.colorScheme.onSurfaceVariant,
-                        MaterialTheme.colorScheme.onSecondaryContainer,
-                        fraction,
+                    MainBottomBarItem(
+                        tab = tab,
+                        index = index,
+                        lastIndex = lastIndex,
+                        indicatorWidth = indicatorWidth,
+                        indicatorHeight = indicatorHeight,
+                        position = position,
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                        onClick = { onSelect(index) },
                     )
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .clickable(role = Role.Tab, onClick = { onSelect(index) }),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        Box(
-                            modifier = Modifier.width(indicatorWidth).height(indicatorHeight),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                tab.icon,
-                                contentDescription = tab.label,
-                                tint = tint,
-                                modifier = Modifier.size(24.dp),
-                            )
-                        }
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            tab.label,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = tint,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun MainBottomBarItem(
+    tab: MainTab,
+    index: Int,
+    lastIndex: Float,
+    indicatorWidth: Dp,
+    indicatorHeight: Dp,
+    position: () -> Float,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val fraction = mainTabSelectionFraction(position().coerceIn(0f, lastIndex), index)
+    val selected = fraction > 0.5f
+    val tint = lerp(
+        MaterialTheme.colorScheme.onSurfaceVariant,
+        MaterialTheme.colorScheme.onSecondaryContainer,
+        fraction,
+    )
+    Column(
+        modifier = modifier.clickable(role = Role.Tab, onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Box(
+            modifier = Modifier.width(indicatorWidth).height(indicatorHeight),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                tab.icon,
+                contentDescription = tab.label,
+                tint = tint,
+                modifier = Modifier.size(24.dp),
+            )
+        }
+        Spacer(Modifier.height(2.dp))
+        Text(
+            tab.label,
+            style = MaterialTheme.typography.labelSmall,
+            color = tint,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
