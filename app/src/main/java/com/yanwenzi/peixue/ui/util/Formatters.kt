@@ -17,10 +17,24 @@ import java.time.format.DateTimeFormatter
 private val timeFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 private val dateFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("MM月dd日")
 private val fullFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("MM月dd日 HH:mm")
+private val syncDateTimeFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
 
 fun formatTime(instant: Instant): String = timeFormatter.format(instant.atZone(ZoneId.systemDefault()))
 
 fun formatDateTime(instant: Instant): String = fullFormatter.format(instant.atZone(ZoneId.systemDefault()))
+
+fun formatSyncDateTime(instant: Instant): String = syncDateTimeFormatter.format(instant.atZone(ZoneId.systemDefault()))
+
+/** 番茄ToDo 同步结果的一句话说明：明确新增与跳过条数，新增为 0 时也要讲清楚。 */
+fun formatSyncSummary(importedCount: Int, skippedCount: Int): String {
+    val imported = importedCount.coerceAtLeast(0)
+    val skipped = skippedCount.coerceAtLeast(0)
+    return if (imported > 0) {
+        "本次新增 $imported 条专注记录，跳过 $skipped 条已存在"
+    } else {
+        "本次没有可导入的新记录（跳过 $skipped 条已存在）"
+    }
+}
 
 fun formatDate(date: LocalDate): String = dateFormatter.format(date)
 

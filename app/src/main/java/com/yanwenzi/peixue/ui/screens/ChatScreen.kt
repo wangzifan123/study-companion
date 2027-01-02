@@ -28,10 +28,12 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -200,8 +202,7 @@ fun ChatScreen(
             visible = attachmentMenuOpen,
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .fillMaxWidth()
-                .padding(start = 12.dp, end = 12.dp, bottom = inputBarHeightDp + 8.dp),
+                .padding(start = 12.dp, bottom = inputBarHeightDp + 8.dp),
             enter = fadeIn(tween(180)) + scaleIn(
                 initialScale = 0.92f,
                 animationSpec = tween(180, easing = FastOutSlowInEasing),
@@ -304,7 +305,7 @@ fun ChatRoute(
     )
 }
 
-/** 附件浮动卡片：拍照 / 照片 / 文件，一行三枚圆形图标 + 文字（QQ 加号面板式），整体约 110dp 高。 */
+/** 附件浮动卡片：拍照 / 照片 / 文件，左侧窄卡片竖排三行（ChatGPT 加号面板式），宽 232dp。 */
 @Composable
 private fun AttachmentMenuCard(
     onCamera: () -> Unit,
@@ -312,34 +313,27 @@ private fun AttachmentMenuCard(
     onFile: () -> Unit,
 ) {
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.width(232.dp),
         shape = RoundedCornerShape(28.dp),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         shadowElevation = 6.dp,
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 14.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        Column(Modifier.padding(8.dp)) {
             AttachmentMenuAction(
                 icon = Icons.Filled.CameraAlt,
                 label = "拍照",
                 onClick = onCamera,
-                modifier = Modifier.weight(1f),
             )
             AttachmentMenuAction(
                 icon = Icons.Filled.Photo,
                 label = "照片",
                 onClick = onPhoto,
-                modifier = Modifier.weight(1f),
             )
             AttachmentMenuAction(
                 icon = Icons.Filled.Description,
                 label = "文件",
                 onClick = onFile,
-                modifier = Modifier.weight(1f),
             )
         }
     }
@@ -352,16 +346,18 @@ private fun AttachmentMenuAction(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(
+    Row(
         modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
+            .fillMaxWidth()
+            .heightIn(min = 52.dp)
+            .clip(RoundedCornerShape(20.dp))
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(vertical = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             modifier = Modifier
-                .size(48.dp)
+                .size(40.dp)
                 .clip(CircleShape)
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh),
             contentAlignment = Alignment.Center,
@@ -372,10 +368,10 @@ private fun AttachmentMenuAction(
                 modifier = Modifier.size(24.dp),
             )
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.width(16.dp))
         Text(
             label,
-            style = MaterialTheme.typography.bodySmall,
+            style = MaterialTheme.typography.bodyLarge,
             maxLines = 1,
         )
     }

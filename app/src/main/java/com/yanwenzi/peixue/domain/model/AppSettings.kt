@@ -11,6 +11,10 @@ data class AppSettings(
     val checkIn: CheckInSettings = CheckInSettings(),
     val expression: ExpressionSettings = ExpressionSettings(),
     val recentContextCount: Int = 20,
+    /** 最近一次番茄ToDo 同步的结果（持久化，重启后仍可展示同步了什么）。 */
+    val lastSyncAt: Long? = null,
+    val lastSyncImportedCount: Int? = null,
+    val lastSyncSkippedCount: Int? = null,
 )
 
 data class ApiSettings(

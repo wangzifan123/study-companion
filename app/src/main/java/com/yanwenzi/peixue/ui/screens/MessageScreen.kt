@@ -82,7 +82,7 @@ fun MessageScreen(
         contentPadding = PaddingValues(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item { MainScreenHeader("消息", "今天的节奏，由你自己决定") }
+        item { MainScreenHeader("消息") }
         item { ScreenStatus(state) }
         item {
             TodayStatusCard(

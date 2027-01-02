@@ -6,7 +6,9 @@ import com.yanwenzi.peixue.domain.model.Attachment
 import com.yanwenzi.peixue.domain.model.ExpressionReviewAction
 import com.yanwenzi.peixue.domain.model.ExpressionRuleState
 import com.yanwenzi.peixue.domain.model.MemoryLevel
+import com.yanwenzi.peixue.domain.model.SyncResult
 import com.yanwenzi.peixue.domain.model.TaskStatus
+import com.yanwenzi.peixue.domain.repository.PomodoroRepository
 import com.yanwenzi.peixue.ui.system.InMemoryProviderStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -261,6 +263,31 @@ class ViewModelTest {
         assertEquals("https://api.moonshot.cn/v1", api.baseUrl)
         assertEquals("moonshot-v1-8k", api.model)
         assertEquals("k2", api.apiKey)
+    }
+
+    @Test
+    fun `settings sync records what was synced and survives viewmodel recreation`() = vmTest {
+        val container = container()
+        val syncedAt = 1_767_348_000_000L
+        val syncingRepo = object : PomodoroRepository by container.repositories.pomodoro {
+            override suspend fun syncFromTomatoToDo(): SyncResult =
+                SyncResult(importedCount = 3, skippedCount = 2, syncedAt = syncedAt)
+        }
+        val repositories = container.repositories.copy(pomodoro = syncingRepo)
+        val viewModel = SettingsViewModel(repositories, null)
+
+        viewModel.sync()
+        advanceUntilIdle()
+        val state = viewModel.state.first { it.lastSyncAt == syncedAt && !it.isSyncing }
+        assertEquals(3, state.lastSyncImportedCount)
+        assertEquals(2, state.lastSyncSkippedCount)
+        assertNull(state.errorMessage)
+
+        // 重新创建 ViewModel（模拟重启）后仍能从设置里恢复上次同步结果。
+        val recreated = SettingsViewModel(repositories, null)
+        val restored = recreated.state.first { it.lastSyncAt == syncedAt }
+        assertEquals(3, restored.lastSyncImportedCount)
+        assertEquals(2, restored.lastSyncSkippedCount)
     }
 
     @Test

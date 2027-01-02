@@ -52,7 +52,7 @@ fun ConversationListScreen(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = 24.dp),
     ) {
-        item { MainScreenHeader("消息", "点开一个人格开始聊天；聊天记录全局只有一条") }
+        item { MainScreenHeader("消息") }
         item { ScreenStatus(state) }
         items(state.conversations, key = { it.persona.id }) { item ->
             ConversationRow(item = item, onClick = { onOpenChat(item.persona.id) })

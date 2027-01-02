@@ -81,7 +81,8 @@ import com.yanwenzi.peixue.ui.components.SettingSwitchRow
 import com.yanwenzi.peixue.ui.components.TagChip
 import com.yanwenzi.peixue.ui.state.SettingsUiState
 import com.yanwenzi.peixue.ui.system.PermissionInspector
-import com.yanwenzi.peixue.ui.util.formatDateTime
+import com.yanwenzi.peixue.ui.util.formatSyncDateTime
+import com.yanwenzi.peixue.ui.util.formatSyncSummary
 import com.yanwenzi.peixue.ui.viewmodel.SettingsViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -206,7 +207,7 @@ fun SettingsScreen(
 @Composable
 private fun SettingsHome(state: SettingsUiState, onOpen: (SettingsCategory) -> Unit) {
     LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
-        item { MainScreenHeader("设置", "数据保存在本机，AI 接口由你自己配置") }
+        item { MainScreenHeader("设置") }
         item { ScreenStatus(state) }
         SettingsCategory.entries.forEach { category ->
             item(key = category.name) {
@@ -309,12 +310,29 @@ private fun PermissionSection(
                     enabled = !state.isSyncing,
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text(if (state.isSyncing) "同步中…" else "立即同步番茄ToDo") }
-                state.lastSyncAt?.let { syncedAt ->
+                if (state.isSyncing) {
                     Text(
-                        "上次同步：${formatDateTime(Instant.ofEpochMilli(syncedAt))}",
+                        "同步中…",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                } else {
+                    state.lastSyncAt?.let { syncedAt ->
+                        Text(
+                            "上次同步：${formatSyncDateTime(Instant.ofEpochMilli(syncedAt))}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        val imported = state.lastSyncImportedCount
+                        val skipped = state.lastSyncSkippedCount
+                        if (imported != null && skipped != null) {
+                            Text(
+                                formatSyncSummary(imported, skipped),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
                 }
             }
         }

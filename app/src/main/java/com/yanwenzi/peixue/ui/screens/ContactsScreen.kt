@@ -160,7 +160,7 @@ fun ContactsScreen(
         contentPadding = PaddingValues(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(CardSpacing),
     ) {
-        item { MainScreenHeader("联系人", "同一套记忆，不同的相处方式") }
+        item { MainScreenHeader("联系人") }
         item { ScreenStatus(state) }
         items(displayPersonas, key = { it.id }) { persona ->
             val isDragging = draggingId == persona.id

@@ -55,8 +55,8 @@ fun personaTabIndicatorPosition(currentPage: Int, currentPageOffsetFraction: Flo
     return (currentPage + currentPageOffsetFraction).coerceIn(0f, lastIndex)
 }
 
-/** 底栏点击切换的固定时长（tween）与预组合页数：4 个主页面全部预组合，点击跨页时不临时组合目标页。 */
-const val MAIN_TAB_SWITCH_DURATION_MS = 260
+/** 底栏点击切换的固定时长（tween，约 120ms 极短滑动）与预组合页数：4 个主页面全部预组合，点击跨页时不临时组合目标页。 */
+const val MAIN_TAB_SWITCH_DURATION_MS = 120
 val MAIN_TAB_PRECOMPOSE_PAGES: Int get() = MainTab.entries.size - 1
 
 /** 聊天页 QQ 式整页推入 / 推回动画时长，以及主界面退让的宽度比例（1/5）。 */

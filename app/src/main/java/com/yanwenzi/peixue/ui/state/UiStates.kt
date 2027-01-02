@@ -126,6 +126,8 @@ data class SettingsUiState(
     val settings: AppSettings = AppSettings(),
     val permissions: PermissionUiState = PermissionUiState(),
     val lastSyncAt: Long? = null,
+    val lastSyncImportedCount: Int? = null,
+    val lastSyncSkippedCount: Int? = null,
     val isSyncing: Boolean = false,
     val isBackupBusy: Boolean = false,
     val backupMessage: String? = null,
