@@ -10,6 +10,7 @@ import com.yanwenzi.peixue.domain.model.SendMessageRequest
 import com.yanwenzi.peixue.domain.model.StudyPlan
 import com.yanwenzi.peixue.domain.model.StudySession
 import com.yanwenzi.peixue.domain.model.StudyStats
+import com.yanwenzi.peixue.domain.model.SyncResult
 import com.yanwenzi.peixue.domain.model.TaskItem
 import com.yanwenzi.peixue.domain.model.TaskStatus
 import com.yanwenzi.peixue.domain.repository.AppRepositories
@@ -28,12 +29,17 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.util.UUID
 
-class MessageViewModel(private val repositories: AppRepositories) : ViewModel() {
+class MessageViewModel(
+    private val repositories: AppRepositories,
+    private val now: () -> Instant = { Instant.now() },
+) : ViewModel() {
 
     private data class Transient(
         val errorMessage: String? = null,
         val deletedTask: TaskItem? = null,
         val isBusy: Boolean = false,
+        val isSyncingTomato: Boolean = false,
+        val syncError: String? = null,
     )
 
     private data class Base(
@@ -51,6 +57,7 @@ class MessageViewModel(private val repositories: AppRepositories) : ViewModel() 
     private val to: Instant = today.plusDays(1).atStartOfDay(zone).toInstant()
 
     private val transient = MutableStateFlow(Transient())
+    private var autoSyncRequested = false
 
     private val base = combine(
         repositories.plan.observePlans(today),
@@ -72,7 +79,11 @@ class MessageViewModel(private val repositories: AppRepositories) : ViewModel() 
         )
     }
 
-    val state: StateFlow<MessageUiState> = base.combine(transient) { data, t ->
+    val state: StateFlow<MessageUiState> = combine(
+        base,
+        transient,
+        repositories.settings.observeSettings(),
+    ) { data, t, settings ->
         MessageUiState(
             plan = data.plan,
             tasks = data.tasks,
@@ -80,9 +91,69 @@ class MessageViewModel(private val repositories: AppRepositories) : ViewModel() 
             stats = data.stats,
             activeSession = data.activeSession,
             todayRecords = data.todayRecords,
+            isSyncingTomato = t.isSyncingTomato,
+            syncError = t.syncError ?: settings.lastSyncError,
             errorMessage = t.errorMessage,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MessageUiState(isLoading = true))
+
+    init {
+        maybeAutoSyncTomato()
+    }
+
+    /** 今日页打开时的自动同步；同一 ViewModel 内只触发一次，避免重组重复执行。 */
+    internal fun maybeAutoSyncTomato() {
+        if (autoSyncRequested) return
+        autoSyncRequested = true
+        viewModelScope.launch {
+            val settings = runCatching { repositories.settings.getSettings() }.getOrNull()
+            val todayRecords = runCatching { repositories.pomodoro.observeRecords(from, to).first() }.getOrNull()
+            val nowMillis = now().toEpochMilli()
+            val lastSyncAt = settings?.lastSyncAt
+            val stale = lastSyncAt == null || nowMillis - lastSyncAt > AUTO_SYNC_INTERVAL_MS
+            if (todayRecords.isNullOrEmpty() || stale) {
+                runTomatoSync()
+            }
+        }
+    }
+
+    private suspend fun runTomatoSync() {
+        transient.update { it.copy(isSyncingTomato = true, syncError = null) }
+        val result = try {
+            repositories.pomodoro.syncFromTomatoToDo()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            transient.update { it.copy(isSyncingTomato = false) }
+            throw e
+        } catch (e: Throwable) {
+            SyncResult(
+                importedCount = 0,
+                skippedCount = 0,
+                syncedAt = now().toEpochMilli(),
+                error = e.message?.trim()?.takeIf { it.isNotEmpty() } ?: "读取番茄ToDo失败",
+            )
+        }
+        val syncError = result.error
+        runCatching {
+            val current = repositories.settings.getSettings()
+            if (syncError != null) {
+                repositories.settings.updateSettings(current.copy(lastSyncError = syncError))
+            } else {
+                repositories.settings.updateSettings(
+                    current.copy(
+                        lastSyncAt = result.syncedAt,
+                        lastSyncImportedCount = result.importedCount.coerceAtLeast(0),
+                        lastSyncSkippedCount = result.skippedCount.coerceAtLeast(0),
+                        lastSyncError = null,
+                    ),
+                )
+            }
+        }
+        if (syncError != null) {
+            transient.update { it.copy(isSyncingTomato = false, syncError = syncError) }
+        } else {
+            transient.update { it.copy(isSyncingTomato = false, syncError = null) }
+        }
+    }
 
     /** 最近删除的待办，供页面弹「撤销」用。 */
     val recentlyDeleted: StateFlow<TaskItem?> = transient
@@ -180,5 +251,9 @@ class MessageViewModel(private val repositories: AppRepositories) : ViewModel() 
         )
         repositories.plan.upsertPlan(plan)
         return plan
+    }
+
+    private companion object {
+        const val AUTO_SYNC_INTERVAL_MS = 5 * 60 * 1000L
     }
 }

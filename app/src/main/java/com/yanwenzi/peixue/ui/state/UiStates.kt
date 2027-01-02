@@ -66,6 +66,8 @@ data class MessageUiState(
     val stats: StudyStats? = null,
     val activeSession: StudySession? = null,
     val todayRecords: List<PomodoroRecord> = emptyList(),
+    val isSyncingTomato: Boolean = false,
+    val syncError: String? = null,
     override val isLoading: Boolean = false,
     override val errorMessage: String? = null,
 ) : ScreenUiState {

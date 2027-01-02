@@ -16,6 +16,8 @@ data class AppSettings(
     val lastSyncAt: Long? = null,
     val lastSyncImportedCount: Int? = null,
     val lastSyncSkippedCount: Int? = null,
+    /** 最近一次番茄ToDo 同步失败的原因；成功或从未失败时为 null。 */
+    val lastSyncError: String? = null,
 )
 
 data class ApiSettings(

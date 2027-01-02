@@ -51,6 +51,7 @@ data class SettingsDto(
     val lastSyncAt: Long? = null,
     val lastSyncImportedCount: Int? = null,
     val lastSyncSkippedCount: Int? = null,
+    val lastSyncError: String? = null,
 )
 
 @Serializable
@@ -316,6 +317,7 @@ fun AppSettings.toDto() = SettingsDto(
     lastSyncAt = lastSyncAt,
     lastSyncImportedCount = lastSyncImportedCount,
     lastSyncSkippedCount = lastSyncSkippedCount,
+    lastSyncError = lastSyncError,
 )
 
 fun Persona.toDto() = PersonaDto(
@@ -496,6 +498,7 @@ fun SettingsDto.toDomain(): AppSettings = AppSettings(
     lastSyncAt = lastSyncAt?.takeIf { it > 0L },
     lastSyncImportedCount = lastSyncImportedCount?.coerceAtLeast(0),
     lastSyncSkippedCount = lastSyncSkippedCount?.coerceAtLeast(0),
+    lastSyncError = lastSyncError?.trim()?.takeIf { it.isNotEmpty() },
 )
 
 fun PersonaDto.toDomain(): Persona? {

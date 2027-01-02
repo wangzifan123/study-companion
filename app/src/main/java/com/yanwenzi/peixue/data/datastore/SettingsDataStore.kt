@@ -166,6 +166,7 @@ internal data class AppSettingsDto(
     val lastSyncAt: Long? = null,
     val lastSyncImportedCount: Int? = null,
     val lastSyncSkippedCount: Int? = null,
+    val lastSyncError: String? = null,
 )
 
 /** Pure JSON codec for settings (API key is kept separately, encrypted). */
@@ -221,6 +222,7 @@ object SettingsCodec {
         lastSyncAt = lastSyncAt,
         lastSyncImportedCount = lastSyncImportedCount,
         lastSyncSkippedCount = lastSyncSkippedCount,
+        lastSyncError = lastSyncError,
     )
 
     private fun AppSettingsDto.toDomain(apiKey: String): AppSettings = AppSettings(
@@ -268,6 +270,7 @@ object SettingsCodec {
         lastSyncAt = lastSyncAt?.takeIf { it > 0L },
         lastSyncImportedCount = lastSyncImportedCount?.coerceAtLeast(0),
         lastSyncSkippedCount = lastSyncSkippedCount?.coerceAtLeast(0),
+        lastSyncError = lastSyncError?.trim()?.takeIf { it.isNotEmpty() },
     )
 
     private fun parseTime(raw: String, default: LocalTime): LocalTime =

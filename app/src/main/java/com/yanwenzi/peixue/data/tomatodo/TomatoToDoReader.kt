@@ -38,7 +38,20 @@ interface RootShell {
 object LibsuMountMasterShell : RootShell {
     private fun newShell(): Shell = Shell.Builder.create().setFlags(Shell.FLAG_MOUNT_MASTER).build()
 
-    override fun isAvailable(): Boolean = runCatching { Shell.isAppGrantedRoot() == true }.getOrDefault(false)
+    /**
+     * 不依赖 [Shell.isAppGrantedRoot]：libsu 在进程内尚未创建过 shell 时它返回 null（未定），
+     * 直接用 `== true` 会把「还没试过」误判成「没授权」。这里真正执行一次 `id -u` 来判断。
+     */
+    override fun isAvailable(): Boolean {
+        if (isRootIdOutcome(exec("id -u"))) return true
+        return isRootIdOutcome(exec("id"))
+    }
+
+    private fun isRootIdOutcome(outcome: ShellOutcome): Boolean {
+        if (!outcome.success) return false
+        val lines = outcome.out.map { it.trim() }.filter { it.isNotEmpty() }
+        return lines.any { it == "0" } || lines.any { it.contains("uid=0") }
+    }
 
     override fun exec(command: String): ShellOutcome = runCatching {
         val result = newShell().newJob().add(command).exec()
@@ -195,32 +208,84 @@ class TomatoToDoReader(
     private val clock: () -> Instant = { Instant.now() },
 ) {
     suspend fun readSnapshot(): TomatoSnapshot = withContext(Dispatchers.IO) {
-        if (!rootShell.isAvailable()) throw IllegalStateException("未授予 root 权限，无法读取番茄ToDo")
+        if (!rootShell.isAvailable()) {
+            val probe = rootShell.exec("id -u")
+            val stderr = probe.err.joinToString(" ").trim()
+            val stdout = probe.out.joinToString(" ").trim()
+            val detail = buildString {
+                append("root 未授权或 su 执行失败（code=${probe.code}")
+                if (stderr.isNotEmpty()) append("，stderr=$stderr")
+                if (stderr.isEmpty() && stdout.isNotEmpty()) append("，输出=$stdout")
+                append("）")
+            }
+            throw IllegalStateException(detail)
+        }
         val workDir = File(context.cacheDir, "tomato-sync-${UUID.randomUUID()}")
         val targetDb = File(workDir, DB_NAME)
         try {
-            if (!workDir.exists() && !workDir.mkdirs()) throw IllegalStateException("无法创建临时目录")
-            val sourceDir = "$SOURCE_DATABASES_DIR/$DB_NAME"
+            if (!workDir.exists() && !workDir.mkdirs()) throw IllegalStateException("无法创建临时目录：${workDir.absolutePath}")
+            val sourcePath = "$SOURCE_DATABASES_DIR/$DB_NAME"
+            val targetPath = targetDb.absolutePath
+            // cp -a 会保留源文件的 root 属主与 600/660 权限，app 进程随后打不开；拷完统一 chmod 644。
             val command = buildString {
-                append("mkdir -p '${workDir.absolutePath}' && ")
-                append("cp -a '$sourceDir' '${targetDb.absolutePath}'")
-                append(" && (cp -a '$sourceDir-wal' '${targetDb.absolutePath}-wal' 2>/dev/null || true)")
-                append(" && (cp -a '$sourceDir-shm' '${targetDb.absolutePath}-shm' 2>/dev/null || true)")
+                append("if [ ! -f '$sourcePath' ]; then echo 'SOURCE_MISSING' >&2; exit $EXIT_SOURCE_MISSING; fi; ")
+                append("mkdir -p '${workDir.absolutePath}' || { echo 'MKDIR_FAILED' >&2; exit $EXIT_COPY_FAILED; }; ")
+                append("cp -a '$sourcePath' '$targetPath' && chmod 644 '$targetPath'")
+                append(" && (if [ -f '$sourcePath-wal' ]; then cp -a '$sourcePath-wal' '$targetPath-wal' && chmod 644 '$targetPath-wal'; fi)")
+                append(" && (if [ -f '$sourcePath-shm' ]; then cp -a '$sourcePath-shm' '$targetPath-shm' && chmod 644 '$targetPath-shm'; fi)")
                 append(" && echo OK")
             }
             val outcome = rootShell.exec(command)
-            if (!targetDb.exists() || targetDb.length() == 0L) {
-                throw IllegalStateException("读取番茄ToDo数据库失败（code=${outcome.code}）：${outcome.err.joinToString(" ")}")
+            val stderr = outcome.err.joinToString(" ").trim()
+            val stdout = outcome.out.joinToString(" ").trim()
+            if (!outcome.success) {
+                if (outcome.code == EXIT_SOURCE_MISSING || stderr.contains(SOURCE_MISSING_MARKER)) {
+                    throw IllegalStateException(sourceMissingMessage())
+                }
+                val detail = stderr.ifEmpty { stdout.ifEmpty { "无错误输出" } }
+                throw IllegalStateException("复制番茄ToDo 数据库失败（code=${outcome.code}）：$detail")
             }
-            parseDatabase(targetDb)
+            if (!targetDb.exists() || targetDb.length() == 0L) {
+                val detail = stderr.ifEmpty { stdout.ifEmpty { "目标文件不存在或为空" } }
+                throw IllegalStateException("复制番茄ToDo 数据库失败（code=${outcome.code}）：$detail")
+            }
+            if (!targetDb.canRead()) {
+                throw IllegalStateException(
+                    "复制后的番茄ToDo 数据库 app 无法读取（权限不足，path=$targetPath，size=${targetDb.length()}）",
+                )
+            }
+            try {
+                parseDatabase(targetDb)
+            } catch (e: IllegalStateException) {
+                throw e
+            } catch (t: Throwable) {
+                throw IllegalStateException("无法打开或读取番茄ToDo 数据库：${t.message ?: t.javaClass.simpleName}", t)
+            }
         } finally {
             runCatching { workDir.deleteRecursively() }
         }
     }
 
+    private fun sourceMissingMessage(): String {
+        val installed = runCatching {
+            @Suppress("DEPRECATION")
+            context.packageManager.getPackageInfo(PACKAGE, 0)
+            true
+        }.getOrDefault(false)
+        return if (installed) {
+            "找不到番茄ToDo 数据库文件：$SOURCE_DATABASES_DIR/$DB_NAME（可能尚未在番茄ToDo 中完成过专注）"
+        } else {
+            "番茄ToDo 未安装（$PACKAGE），找不到数据库文件：$SOURCE_DATABASES_DIR/$DB_NAME"
+        }
+    }
+
     /** Reads the copied sqlite file; exposed internal for tests using a fixture database. */
     internal fun parseDatabase(dbFile: File): TomatoSnapshot {
-        val db = SQLiteDatabase.openDatabase(dbFile.absolutePath, null, SQLiteDatabase.OPEN_READONLY)
+        val db = try {
+            SQLiteDatabase.openDatabase(dbFile.absolutePath, null, SQLiteDatabase.OPEN_READONLY)
+        } catch (t: Throwable) {
+            throw IllegalStateException("无法打开番茄ToDo 数据库（${dbFile.name}）：${t.message ?: t.javaClass.simpleName}", t)
+        }
         try {
             val tables = db.rawQuery("SELECT name FROM sqlite_master WHERE type='table'", null).use { cursor ->
                 buildList {
@@ -228,12 +293,21 @@ class TomatoToDoReader(
                 }
             }
             val recordTable = tables.firstOrNull { it.endsWith("_model_data_Record2") } ?: tables.firstOrNull { it.contains("Record2") }
+            if (recordTable == null) {
+                throw IllegalStateException(
+                    "番茄ToDo 数据库中找不到 Record2 表（现有表：${tables.joinToString(", ").ifEmpty { "无" }}）",
+                )
+            }
             val todayTable = tables.firstOrNull { it.contains("TodayDataModel") }
             val statisticTable = tables.firstOrNull { it.contains("StatisticData") }
 
-            val records = recordTable?.let { table ->
-                TomatoRowMapper.mapRecordRows(readRows(db, table))
-            }.orEmpty()
+            val rawRecordRows = readRows(db, recordTable)
+            val records = TomatoRowMapper.mapRecordRows(rawRecordRows)
+            if (records.isEmpty()) {
+                throw IllegalStateException(
+                    "番茄ToDo 的 $recordTable 表有 ${rawRecordRows.size} 行，但解析出 0 条有效记录",
+                )
+            }
             val today = todayTable?.let { table ->
                 TomatoRowMapper.mapTodayRows(readRows(db, table, limit = 2000))
             }.orEmpty()
@@ -274,5 +348,8 @@ class TomatoToDoReader(
         const val PACKAGE = "com.plan.kot32.tomatotime"
         const val SOURCE_DATABASES_DIR = "/data/data/$PACKAGE/databases"
         const val DB_NAME = "afinal.db"
+        private const val EXIT_SOURCE_MISSING = 20
+        private const val EXIT_COPY_FAILED = 21
+        private const val SOURCE_MISSING_MARKER = "SOURCE_MISSING"
     }
 }
