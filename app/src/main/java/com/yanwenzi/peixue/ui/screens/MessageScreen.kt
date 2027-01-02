@@ -8,9 +8,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.NotificationsNone
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
@@ -30,31 +27,27 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.yanwenzi.peixue.domain.model.Message
 import com.yanwenzi.peixue.domain.model.TaskItem
 import com.yanwenzi.peixue.domain.model.TaskStatus
 import com.yanwenzi.peixue.ui.components.AddTaskRow
-import com.yanwenzi.peixue.ui.components.AiMessageRow
 import com.yanwenzi.peixue.ui.components.ConfirmDialog
-import com.yanwenzi.peixue.ui.components.EmptyState
 import com.yanwenzi.peixue.ui.components.MainScreenHeader
 import com.yanwenzi.peixue.ui.components.ScreenStatus
 import com.yanwenzi.peixue.ui.components.SectionCard
 import com.yanwenzi.peixue.ui.components.StatTile
 import com.yanwenzi.peixue.ui.components.TaskRow
+import com.yanwenzi.peixue.ui.components.rememberMainContentBottomPadding
 import com.yanwenzi.peixue.ui.state.MessageUiState
-import com.yanwenzi.peixue.ui.util.formatDayLabel
 import com.yanwenzi.peixue.ui.util.formatMinutes
 import com.yanwenzi.peixue.ui.util.formatPercent
 import com.yanwenzi.peixue.ui.util.formatRemaining
 import com.yanwenzi.peixue.ui.viewmodel.MessageViewModel
-import java.time.ZoneId
 
 /**
- * 消息页：顶部「今日学习」状态条 → 上半今日待办 → 下半 AI 消息时间线。
+ * 今日页：顶部「今日学习」状态条 → 今日待办。
+ * AI 主动消息时间线已迁移到「消息」页。
  */
 @Composable
 fun MessageScreen(
@@ -64,7 +57,6 @@ fun MessageScreen(
     onTaskAdd: (String) -> Unit = {},
     onTaskEdit: (TaskItem) -> Unit = {},
     onTaskDelete: (TaskItem) -> Unit = {},
-    onMessageClick: (Message) -> Unit = {},
     onOverwhelmed: () -> Unit = {},
     onStopToday: () -> Unit = {},
     modifier: Modifier = Modifier,
@@ -72,17 +64,14 @@ fun MessageScreen(
     var newTaskTitle by rememberSaveable { mutableStateOf("") }
     var editingTask by remember { mutableStateOf<TaskItem?>(null) }
     var confirmStop by remember { mutableStateOf(false) }
-
-    val grouped = remember(state.aiMessages) {
-        state.aiMessages.groupBy { it.createdAt.atZone(ZoneId.systemDefault()).toLocalDate() }
-    }
+    val bottomPadding = rememberMainContentBottomPadding()
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 24.dp),
+        contentPadding = PaddingValues(bottom = bottomPadding),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item { MainScreenHeader("消息") }
+        item { MainScreenHeader("今日") }
         item { ScreenStatus(state) }
         item {
             TodayStatusCard(
@@ -129,37 +118,6 @@ fun MessageScreen(
                         newTaskTitle = ""
                     },
                 )
-            }
-        }
-        item {
-            Text(
-                "AI 的消息",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
-            )
-        }
-        if (state.aiMessages.isEmpty()) {
-            item {
-                EmptyState(
-                    icon = Icons.Filled.NotificationsNone,
-                    title = "今天 AI 还没主动找你",
-                    description = "开始学习后，探班和复盘提醒会出现在这里。",
-                )
-            }
-        } else {
-            grouped.entries.sortedByDescending { it.key }.forEach { (date, messages) ->
-                item(key = "day-$date") {
-                    Text(
-                        formatDayLabel(date),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 20.dp),
-                    )
-                }
-                items(messages, key = { it.id }) { message ->
-                    AiMessageRow(message = message, onClick = { onMessageClick(message) })
-                }
             }
         }
     }
@@ -331,7 +289,6 @@ fun MessageRoute(
         onTaskAdd = { viewModel.addTask(it) },
         onTaskEdit = viewModel::updateTask,
         onTaskDelete = viewModel::deleteTask,
-        onMessageClick = { onOpenChat() },
         onOverwhelmed = {
             viewModel.sendOverwhelmed()
             onOpenChat()

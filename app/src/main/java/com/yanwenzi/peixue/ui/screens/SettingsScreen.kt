@@ -88,6 +88,7 @@ import com.yanwenzi.peixue.ui.components.ScreenStatus
 import com.yanwenzi.peixue.ui.components.SectionCard
 import com.yanwenzi.peixue.ui.components.SettingSwitchRow
 import com.yanwenzi.peixue.ui.components.TagChip
+import com.yanwenzi.peixue.ui.components.rememberMainContentBottomPadding
 import com.yanwenzi.peixue.ui.state.SettingsUiState
 import com.yanwenzi.peixue.ui.system.PermissionInspector
 import com.yanwenzi.peixue.ui.theme.AppearancePaletteOptions
@@ -227,7 +228,8 @@ fun SettingsScreen(
 
 @Composable
 private fun SettingsHome(state: SettingsUiState, onOpen: (SettingsCategory) -> Unit) {
-    LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+    val bottomPadding = rememberMainContentBottomPadding()
+    LazyColumn(contentPadding = PaddingValues(bottom = bottomPadding)) {
         item { MainScreenHeader("设置") }
         item { ScreenStatus(state) }
         SettingsCategory.entries.forEach { category ->

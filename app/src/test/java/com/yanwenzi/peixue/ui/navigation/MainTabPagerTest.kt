@@ -1,5 +1,12 @@
 package com.yanwenzi.peixue.ui.navigation
 
+import androidx.compose.ui.unit.dp
+import com.yanwenzi.peixue.ui.components.MAIN_BOTTOM_BAR_BOTTOM_MARGIN
+import com.yanwenzi.peixue.ui.components.MAIN_BOTTOM_BAR_CORNER_RADIUS
+import com.yanwenzi.peixue.ui.components.MAIN_BOTTOM_BAR_HEIGHT
+import com.yanwenzi.peixue.ui.components.MAIN_BOTTOM_BAR_HORIZONTAL_MARGIN
+import com.yanwenzi.peixue.ui.components.MAIN_CONTENT_BOTTOM_GAP
+import com.yanwenzi.peixue.ui.components.mainContentBottomPadding
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -92,5 +99,24 @@ class MainTabPagerTest {
         assertEquals(5, MAIN_BACKDROP_SHIFT_DIVISOR)
         assertEquals(200, mainBackdropShift(1000))
         assertEquals(108, mainBackdropShift(540))
+    }
+
+    @Test
+    fun `floating bottom bar dimensions and content bottom padding clear the island`() {
+        assertEquals(64.dp, MAIN_BOTTOM_BAR_HEIGHT)
+        assertEquals(16.dp, MAIN_BOTTOM_BAR_HORIZONTAL_MARGIN)
+        assertEquals(12.dp, MAIN_BOTTOM_BAR_BOTTOM_MARGIN)
+        assertEquals(24.dp, MAIN_BOTTOM_BAR_CORNER_RADIUS)
+        assertTrue(MAIN_CONTENT_BOTTOM_GAP >= 12.dp)
+
+        // 没有系统导航栏时底部留白 64 + 12 + 20 = 96dp，落在要求的 96–100dp 区间
+        val noNavBar = mainContentBottomPadding(0.dp)
+        assertEquals(96.dp, noNavBar)
+        assertTrue(noNavBar.value in 96f..100f)
+
+        // 有系统手势条时在其上叠加，最后一项始终能滚到浮岛上方
+        val withNavBar = mainContentBottomPadding(24.dp)
+        assertEquals(120.dp, withNavBar)
+        assertTrue(withNavBar > MAIN_BOTTOM_BAR_HEIGHT + MAIN_BOTTOM_BAR_BOTTOM_MARGIN)
     }
 }

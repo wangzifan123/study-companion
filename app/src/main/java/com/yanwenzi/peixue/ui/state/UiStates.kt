@@ -82,8 +82,11 @@ data class ConversationItem(
     val isActive: Boolean = false,
 )
 
+/** 消息页：当前启用联系人的会话 + AI 主动消息时间线。 */
 data class ConversationUiState(
     val conversations: List<ConversationItem> = emptyList(),
+    /** AI 主动发出的消息（仅 assistant 角色，按时间倒序），用于消息页时间线。 */
+    val aiMessages: List<Message> = emptyList(),
     override val isLoading: Boolean = false,
     override val errorMessage: String? = null,
 ) : ScreenUiState

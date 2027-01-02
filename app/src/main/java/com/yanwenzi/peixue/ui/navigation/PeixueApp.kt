@@ -192,9 +192,10 @@ fun PeixueApp(repositories: AppRepositories) {
                     }
 
                     // 4 个主页面全部预组合（beyondViewportPageCount = 3），点击跨页不临时组合目标页。
+                    // 只应用顶部 inset：页面内容延伸到底部，从浮空的底栏浮岛下方滚过。
                     HorizontalPager(
                         state = pagerState,
-                        modifier = Modifier.fillMaxSize().padding(padding),
+                        modifier = Modifier.fillMaxSize().padding(top = padding.calculateTopPadding()),
                         beyondViewportPageCount = MAIN_TAB_PRECOMPOSE_PAGES,
                         key = { page -> MainTab.entries[page].route },
                     ) { page ->
@@ -202,6 +203,7 @@ fun PeixueApp(repositories: AppRepositories) {
                             MainTab.MESSAGES -> ConversationListRoute(
                                 viewModel = conversationsViewModel,
                                 onOpenChat = { navController.openChat() },
+                                onMessageClick = { navController.openChat() },
                                 snackbarHostState = snackbarHostState,
                                 modifier = Modifier.fillMaxSize(),
                             )
