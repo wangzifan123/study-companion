@@ -14,7 +14,9 @@ import com.yanwenzi.peixue.ui.system.ApiProvider
 import com.yanwenzi.peixue.ui.system.ApiTestResult
 import com.yanwenzi.peixue.ui.system.PermissionInspector
 import com.yanwenzi.peixue.ui.system.ProviderStore
+import com.yanwenzi.peixue.ui.system.dedupeProviders
 import com.yanwenzi.peixue.ui.system.presetById
+import com.yanwenzi.peixue.ui.system.providerUrlKey
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -39,25 +41,43 @@ class OnboardingViewModel(
     private val apiTester = ApiConnectionTester()
 
     init {
+        // 订阅人格列表：只更新 personas，空列表不能覆盖已经拿到的非空快照。
+        viewModelScope.launch {
+            repositories.persona.observePersonas().collect { personas ->
+                local.update { state ->
+                    if (personas.isNotEmpty() || state.personas.isEmpty()) {
+                        state.copy(personas = personas)
+                    } else {
+                        state
+                    }
+                }
+            }
+        }
+        // 初始化：在同一个协程里按顺序读 settings 和 personas.first()，
+        // 拿到人格后再结束 loading 并整体填充 state，避免两步之间出现空白。
         viewModelScope.launch {
             runCatching {
                 val settings = repositories.settings.getSettings()
                 val personas = repositories.persona.observePersonas().first()
                 // 已经完成过引导（从设置里「重新走一遍」进来）：从第 ① 步重新开始，并且随时可以退出。
                 val replay = settings.onboarding.completed
+                val apiKey = providerUrlKey(settings.api.baseUrl)
                 val presetId = API_PROVIDER_PRESETS
-                    .firstOrNull { it.baseUrl.trimEnd('/') == settings.api.baseUrl.trimEnd('/') }?.id
-                local.value = OnboardingUiState(
-                    step = if (replay) 0 else settings.onboarding.currentStep.coerceIn(0, 3),
-                    api = settings.api,
-                    presetId = presetId,
-                    isReplay = replay,
-                    personas = personas,
-                    selectedPersonaId = settings.activePersonaId ?: personas.firstOrNull()?.id,
-                    profile = settings.studyProfile,
-                    notificationAccessGranted = permissionInspector?.notificationListenerEnabled() ?: false,
-                    postNotificationsGranted = permissionInspector?.postNotificationsGranted() ?: false,
-                )
+                    .firstOrNull { providerUrlKey(it.baseUrl) == apiKey && apiKey.isNotEmpty() }?.id
+                local.update { current ->
+                    OnboardingUiState(
+                        step = if (replay) 0 else settings.onboarding.currentStep.coerceIn(0, 3),
+                        api = settings.api,
+                        presetId = presetId,
+                        isReplay = replay,
+                        personas = personas.ifEmpty { current.personas },
+                        selectedPersonaId = settings.activePersonaId ?: personas.firstOrNull()?.id,
+                        profile = settings.studyProfile,
+                        notificationAccessGranted = permissionInspector?.notificationListenerEnabled() ?: false,
+                        postNotificationsGranted = permissionInspector?.postNotificationsGranted() ?: false,
+                        isLoading = false,
+                    )
+                }
                 if (local.value.step == 2) refreshPermissions(probeRoot = true)
                 // 只有存过真实凭据（有 Key 或命中预设）才自动拉模型，避免对占位地址发无谓请求。
                 val hasCredentials = settings.api.apiKey.isNotBlank() || presetId != null
@@ -66,16 +86,11 @@ class OnboardingViewModel(
                 local.update { it.copy(isLoading = false, errorMessage = error.message) }
             }
         }
-        viewModelScope.launch {
-            repositories.persona.observePersonas().collect { personas ->
-                local.update { it.copy(personas = personas) }
-            }
-        }
     }
 
     fun updateApi(api: ApiSettings) {
         val previous = local.value.api
-        val urlChanged = previous.baseUrl.trimEnd('/') != api.baseUrl.trimEnd('/')
+        val urlChanged = providerUrlKey(previous.baseUrl) != providerUrlKey(api.baseUrl)
         local.update {
             it.copy(
                 api = api,
@@ -211,6 +226,7 @@ class OnboardingViewModel(
                         onboarding = OnboardingProgress(currentStep = 3, completed = true),
                     ),
                 )
+                // finish 只写一次供应商：与离开第 ① 步时写入的是同一条（同一个 id）。
                 persistProviderNow()
             }.onSuccess { onDone() }
                 .onFailure { error -> local.update { it.copy(errorMessage = error.message) } }
@@ -223,7 +239,7 @@ class OnboardingViewModel(
 
     /** 把第 ① 步填的接口存成模型供应商，之后在设置 → 模型设置里可以继续加。 */
     private fun persistProvider() {
-        val store = providerStore ?: return
+        if (providerStore == null) return
         viewModelScope.launch {
             runCatching { persistProviderNow() }
                 .onFailure { error -> local.update { it.copy(errorMessage = error.message) } }
@@ -234,29 +250,37 @@ class OnboardingViewModel(
         val store = providerStore ?: return
         val api = local.value.api
         if (api.baseUrl.isBlank()) return
-        val snapshot = store.current()
-        val matched = snapshot.providers.firstOrNull { it.baseUrl.trimEnd('/') == api.baseUrl.trimEnd('/') }
-        val provider = matched?.copy(
-            apiKey = api.apiKey,
-            model = api.model,
-            visionModel = api.visionModel,
-            embeddingModel = api.embeddingModel,
-        ) ?: ApiProvider(
-            id = UUID.randomUUID().toString(),
-            name = presetById(local.value.presetId)?.name
-                ?: api.baseUrl.substringAfter("://").substringBefore('/'),
-            baseUrl = api.baseUrl,
-            apiKey = api.apiKey,
-            model = api.model,
-            visionModel = api.visionModel,
-            embeddingModel = api.embeddingModel,
-            models = local.value.availableModels,
-        )
-        store.update { current ->
-            current.copy(
-                providers = current.providers.filterNot { it.id == provider.id } + provider,
-                activeId = provider.id,
+        val key = providerUrlKey(api.baseUrl)
+        val snapshot = dedupeProviders(store.current())
+        val matched = snapshot.providers.firstOrNull { providerUrlKey(it.baseUrl) == key }
+        val models = local.value.availableModels.ifEmpty { matched?.models.orEmpty() }
+        val provider = if (matched != null) {
+            matched.copy(
+                baseUrl = api.baseUrl,
+                apiKey = api.apiKey,
+                model = api.model,
+                visionModel = api.visionModel ?: matched.visionModel,
+                embeddingModel = api.embeddingModel ?: matched.embeddingModel,
+                models = models,
             )
+        } else {
+            val preset = presetById(local.value.presetId)?.takeIf { providerUrlKey(it.baseUrl) == key }
+                ?: API_PROVIDER_PRESETS.firstOrNull { providerUrlKey(it.baseUrl) == key }
+            ApiProvider(
+                id = UUID.randomUUID().toString(),
+                name = preset?.name ?: api.baseUrl.substringAfter("://").substringBefore('/'),
+                baseUrl = api.baseUrl,
+                apiKey = api.apiKey,
+                model = api.model,
+                visionModel = api.visionModel,
+                embeddingModel = api.embeddingModel,
+                models = models,
+            )
+        }
+        store.update { current ->
+            val base = dedupeProviders(current)
+            val providers = base.providers.filterNot { providerUrlKey(it.baseUrl) == key } + provider
+            base.copy(providers = providers, activeId = provider.id)
         }
     }
 }

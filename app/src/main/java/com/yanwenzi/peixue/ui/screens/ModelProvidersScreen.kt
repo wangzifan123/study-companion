@@ -51,6 +51,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.yanwenzi.peixue.ui.components.BannerTone
 import com.yanwenzi.peixue.ui.components.ConfirmDialog
 import com.yanwenzi.peixue.ui.components.InfoBanner
+import com.yanwenzi.peixue.ui.components.ProviderPresetCardItem
+import com.yanwenzi.peixue.ui.components.ProviderPresetGrid
 import com.yanwenzi.peixue.ui.components.ScreenStatus
 import com.yanwenzi.peixue.ui.components.TagChip
 import com.yanwenzi.peixue.ui.state.ModelSettingsUiState
@@ -155,7 +157,7 @@ private fun ProviderList(
             )
         }
         state.message?.let { message -> item { InfoBanner(message) } }
-        if (state.providers.isEmpty() && !state.isLoading) {
+        if (state.providers.isEmpty() && state.isLoaded) {
             item { Text("还没有供应商，先从下面的预设里加一个。", style = MaterialTheme.typography.bodyMedium) }
         }
         items(state.providers, key = { it.id }) { provider ->
@@ -171,15 +173,13 @@ private fun ProviderList(
             Text("添加新的供应商", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
         }
         item {
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                API_PROVIDER_PRESETS.forEach { preset ->
-                    TagChip(preset.name, onClick = { onStartCreate(preset.id) })
-                }
-                TagChip("自定义", onClick = { onStartCreate(null) })
-            }
+            ProviderPresetGrid(
+                items = API_PROVIDER_PRESETS.map { preset ->
+                    ProviderPresetCardItem(id = preset.id, name = preset.name, baseUrl = preset.baseUrl)
+                } + ProviderPresetCardItem(id = null, name = "自定义", baseUrl = "手动填写 Base URL"),
+                selectedId = null,
+                onSelect = { presetId -> onStartCreate(presetId) },
+            )
         }
     }
 }
@@ -273,14 +273,13 @@ private fun ProviderEditor(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                API_PROVIDER_PRESETS.forEach { item ->
-                    TagChip(item.name, selected = item.id == state.draftPresetId, onClick = { onApplyPreset(item.id) })
-                }
-            }
+            ProviderPresetGrid(
+                items = API_PROVIDER_PRESETS.map { item ->
+                    ProviderPresetCardItem(id = item.id, name = item.name, baseUrl = item.baseUrl)
+                },
+                selectedId = state.draftPresetId,
+                onSelect = { presetId -> presetId?.let(onApplyPreset) },
+            )
         }
         item {
             OutlinedTextField(

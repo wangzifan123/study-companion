@@ -11,7 +11,9 @@ import com.yanwenzi.peixue.ui.system.ApiModelsResult
 import com.yanwenzi.peixue.ui.system.ApiProvider
 import com.yanwenzi.peixue.ui.system.ApiTestResult
 import com.yanwenzi.peixue.ui.system.ProviderStore
+import com.yanwenzi.peixue.ui.system.dedupeProviders
 import com.yanwenzi.peixue.ui.system.presetById
+import com.yanwenzi.peixue.ui.system.providerUrlKey
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -28,7 +30,8 @@ class ModelSettingsViewModel(
     private val providerStore: ProviderStore? = null,
 ) : ViewModel() {
 
-    private val local = MutableStateFlow(ModelSettingsUiState(isLoading = true))
+    // 初始不置 loading：列表直接渲染已有供应商，不再先闪一条进度条。
+    private val local = MutableStateFlow(ModelSettingsUiState(isLoading = false))
     val state: StateFlow<ModelSettingsUiState> = local.asStateFlow()
 
     private val tester = ApiConnectionTester()
@@ -36,20 +39,30 @@ class ModelSettingsViewModel(
     init {
         val store = providerStore
         if (store == null) {
-            local.update { it.copy(isLoading = false) }
+            local.update { it.copy(isLoaded = true, isLoading = false) }
         } else {
             viewModelScope.launch {
-                runCatching { adoptExistingApi(store) }
-                    .onFailure { error -> local.update { it.copy(isLoading = false, errorMessage = error.message) } }
-                store.state.collect { providerState ->
-                    local.update {
-                        it.copy(
-                            providers = providerState.providers,
-                            activeId = providerState.activeId,
-                            isLoading = false,
-                        )
+                // 先订阅存储（首帧到达即刷新列表），再收编旧接口，避免先出现空列表闪一帧。
+                launch {
+                    store.state.collect { providerState ->
+                        val cleaned = dedupeProviders(providerState)
+                        if (cleaned != providerState) {
+                            runCatching { store.update { current -> dedupeProviders(current) } }
+                        }
+                        local.update {
+                            it.copy(
+                                providers = cleaned.providers,
+                                activeId = cleaned.activeId,
+                                isLoaded = true,
+                                isLoading = false,
+                            )
+                        }
                     }
                 }
+                runCatching { adoptExistingApi(store) }
+                    .onFailure { error ->
+                        local.update { it.copy(isLoaded = true, isLoading = false, errorMessage = error.message) }
+                    }
             }
         }
     }
@@ -74,10 +87,11 @@ class ModelSettingsViewModel(
 
     fun startEdit(providerId: String) {
         val provider = local.value.providers.firstOrNull { it.id == providerId } ?: return
+        val key = providerUrlKey(provider.baseUrl)
         local.update {
             it.copy(
                 draft = provider,
-                draftPresetId = API_PROVIDER_PRESETS.firstOrNull { preset -> preset.baseUrl == provider.baseUrl }?.id,
+                draftPresetId = API_PROVIDER_PRESETS.firstOrNull { preset -> providerUrlKey(preset.baseUrl) == key }?.id,
                 message = null,
                 testPassed = null,
                 errorMessage = null,
@@ -94,7 +108,7 @@ class ModelSettingsViewModel(
                 draft = draft.copy(
                     name = draft.name.ifBlank { preset.name },
                     baseUrl = preset.baseUrl,
-                    model = if (draft.model.isBlank() || draft.baseUrl != preset.baseUrl) {
+                    model = if (draft.model.isBlank() || providerUrlKey(draft.baseUrl) != providerUrlKey(preset.baseUrl)) {
                         preset.sampleModel.orEmpty()
                     } else {
                         draft.model
@@ -172,7 +186,7 @@ class ModelSettingsViewModel(
                 val wasEmpty = store.current().providers.isEmpty()
                 store.update { current ->
                     val providers = current.providers.filterNot { it.id == draft.id } + draft
-                    current.copy(providers = providers, activeId = current.activeId ?: draft.id)
+                    dedupeProviders(current.copy(providers = providers, activeId = current.activeId ?: draft.id))
                 }
                 val activeId = store.current().activeId
                 if (wasEmpty || activeId == draft.id) applyToSettings(draft)
@@ -237,12 +251,15 @@ class ModelSettingsViewModel(
     private suspend fun adoptExistingApi(store: ProviderStore) {
         val api = repositories.settings.getSettings().api
         if (api.baseUrl.isBlank()) return
-        val snapshot = store.current()
+        val raw = store.current()
+        val snapshot = dedupeProviders(raw)
+        if (snapshot != raw) store.update { current -> dedupeProviders(current) }
         if (snapshot.providers.isEmpty()) {
+            val key = providerUrlKey(api.baseUrl)
+            val preset = API_PROVIDER_PRESETS.firstOrNull { providerUrlKey(it.baseUrl) == key }
             val seeded = ApiProvider(
                 id = UUID.randomUUID().toString(),
-                name = API_PROVIDER_PRESETS.firstOrNull { it.baseUrl.trimEnd('/') == api.baseUrl.trimEnd('/') }?.name
-                    ?: api.baseUrl.substringAfter("://").substringBefore('/'),
+                name = preset?.name ?: api.baseUrl.substringAfter("://").substringBefore('/'),
                 baseUrl = api.baseUrl,
                 apiKey = api.apiKey,
                 model = api.model,
@@ -252,8 +269,9 @@ class ModelSettingsViewModel(
             store.update { it.copy(providers = listOf(seeded), activeId = seeded.id) }
             return
         }
-        if (snapshot.activeId == null) {
-            val match = snapshot.providers.firstOrNull { it.baseUrl.trimEnd('/') == api.baseUrl.trimEnd('/') }
+        if (snapshot.activeId == null || snapshot.providers.none { it.id == snapshot.activeId }) {
+            val key = providerUrlKey(api.baseUrl)
+            val match = snapshot.providers.firstOrNull { providerUrlKey(it.baseUrl) == key }
                 ?: snapshot.providers.first()
             store.update { it.copy(activeId = match.id) }
         }

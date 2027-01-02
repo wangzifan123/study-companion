@@ -31,16 +31,17 @@ interface RootShell {
 /**
  * libsu shell with FLAG_MOUNT_MASTER (required on Android 11+ to see /data/data of other apps
  * from the mount namespace). Read-only usage only.
+ *
+ * 共享单例：root 探测（[com.yanwenzi.peixue.ui.system.PermissionInspector]）与番茄 ToDo 读取
+ * 走同一套带 FLAG_MOUNT_MASTER 的 Shell；每次执行都新建实例，避免 libsu 缓存首次拒绝/结果导致重试无效。
  */
-class LibsuMountMasterShell : RootShell {
-    private val shell: Shell by lazy {
-        Shell.Builder.create().setFlags(Shell.FLAG_MOUNT_MASTER).build()
-    }
+object LibsuMountMasterShell : RootShell {
+    private fun newShell(): Shell = Shell.Builder.create().setFlags(Shell.FLAG_MOUNT_MASTER).build()
 
     override fun isAvailable(): Boolean = runCatching { Shell.isAppGrantedRoot() == true }.getOrDefault(false)
 
     override fun exec(command: String): ShellOutcome = runCatching {
-        val result = shell.newJob().add(command).exec()
+        val result = newShell().newJob().add(command).exec()
         ShellOutcome(result.code, result.out, result.err)
     }.getOrElse { t ->
         ShellOutcome(-1, emptyList(), listOf(t.message ?: "shell error"))
@@ -190,7 +191,7 @@ object TomatoRowMapper {
  */
 class TomatoToDoReader(
     private val context: Context,
-    private val rootShell: RootShell = LibsuMountMasterShell(),
+    private val rootShell: RootShell = LibsuMountMasterShell,
     private val clock: () -> Instant = { Instant.now() },
 ) {
     suspend fun readSnapshot(): TomatoSnapshot = withContext(Dispatchers.IO) {

@@ -15,11 +15,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
@@ -36,6 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
@@ -47,6 +56,8 @@ import com.yanwenzi.peixue.domain.model.StudyProfile
 import com.yanwenzi.peixue.ui.components.BannerTone
 import com.yanwenzi.peixue.ui.components.InfoBanner
 import com.yanwenzi.peixue.ui.components.PersonaAvatar
+import com.yanwenzi.peixue.ui.components.ProviderPresetCardItem
+import com.yanwenzi.peixue.ui.components.ProviderPresetGrid
 import com.yanwenzi.peixue.ui.components.ScreenStatus
 import com.yanwenzi.peixue.ui.components.TagChip
 import com.yanwenzi.peixue.ui.state.OnboardingUiState
@@ -133,7 +144,7 @@ fun OnboardingScreen(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 private fun ApiStep(
     state: OnboardingUiState,
@@ -143,8 +154,10 @@ private fun ApiStep(
     onTestApi: () -> Unit,
 ) {
     var showKey by remember { mutableStateOf(false) }
+    var modelMenuExpanded by remember { mutableStateOf(false) }
     val api = state.api
     val preset = presetById(state.presetId)
+    val hasModelOptions = state.availableModels.isNotEmpty()
 
     // 地址或密钥填好后自动拉一次模型列表（防抖 600ms）。
     LaunchedEffect(api.baseUrl, api.apiKey) {
@@ -165,20 +178,15 @@ private fun ApiStep(
             )
         }
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("常用接口（点一下自动填地址）", style = MaterialTheme.typography.titleSmall)
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    API_PROVIDER_PRESETS.forEach { item ->
-                        TagChip(
-                            item.name,
-                            selected = item.id == state.presetId,
-                            onClick = { onApplyPreset(item.id) },
-                        )
-                    }
-                }
+                ProviderPresetGrid(
+                    items = API_PROVIDER_PRESETS.map { item ->
+                        ProviderPresetCardItem(id = item.id, name = item.name, baseUrl = item.baseUrl)
+                    },
+                    selectedId = state.presetId,
+                    onSelect = { presetId -> presetId?.let(onApplyPreset) },
+                )
             }
         }
         item {
@@ -206,14 +214,58 @@ private fun ApiStep(
             )
         }
         item {
-            OutlinedTextField(
-                value = api.model,
-                onValueChange = { onApiChange(api.copy(model = it)) },
-                label = { Text("模型") },
-                placeholder = { Text("填好地址和密钥后自动拉取，也可以手动写") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
+            ExposedDropdownMenuBox(
+                expanded = modelMenuExpanded && hasModelOptions,
+                onExpandedChange = { if (hasModelOptions) modelMenuExpanded = !modelMenuExpanded },
+            ) {
+                OutlinedTextField(
+                    value = api.model,
+                    onValueChange = { onApiChange(api.copy(model = it)) },
+                    label = { Text("模型") },
+                    placeholder = { Text("填好地址和密钥后自动拉取，也可以手动写") },
+                    singleLine = true,
+                    trailingIcon = {
+                        ExposedDropdownMenuDefaults.TrailingIcon(expanded = modelMenuExpanded && hasModelOptions)
+                    },
+                    modifier = Modifier
+                        .menuAnchor(MenuAnchorType.PrimaryEditable)
+                        .fillMaxWidth(),
+                )
+                ExposedDropdownMenu(
+                    expanded = modelMenuExpanded && hasModelOptions,
+                    onDismissRequest = { modelMenuExpanded = false },
+                ) {
+                    state.availableModels.take(120).forEach { model ->
+                        val selected = model == api.model
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    model,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = if (selected) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.onSurface,
+                                )
+                            },
+                            onClick = {
+                                onApiChange(api.copy(model = model))
+                                modelMenuExpanded = false
+                            },
+                            leadingIcon = if (selected) {
+                                {
+                                    Icon(
+                                        Icons.Filled.Check,
+                                        contentDescription = "当前模型",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                            } else {
+                                null
+                            },
+                        )
+                    }
+                }
+            }
         }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
