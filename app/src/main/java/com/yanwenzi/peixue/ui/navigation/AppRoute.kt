@@ -49,6 +49,12 @@ fun mainTabIndicatorPosition(currentPage: Int, currentPageOffsetFraction: Float)
     return (currentPage + currentPageOffsetFraction).coerceIn(0f, lastIndex)
 }
 
+/** 人物详情 4 个 tab（资料/记忆/日记/统计）的 pager 连续指示器位置（0..3）。 */
+fun personaTabIndicatorPosition(currentPage: Int, currentPageOffsetFraction: Float): Float {
+    val lastIndex = (PersonaTab.entries.size - 1).toFloat()
+    return (currentPage + currentPageOffsetFraction).coerceIn(0f, lastIndex)
+}
+
 /**
  * 某个 tab 在连续位置 [position] 下的选中程度（0..1），
  * 用于图标/文字颜色随手指位置连续插值；位于该 tab 正中时为 1。

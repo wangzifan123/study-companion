@@ -30,9 +30,13 @@ class RoomPersonaRepository(
     }
 
     override suspend fun reorderPersonas(orderedIds: List<String>) {
-        orderedIds.forEachIndexed { index, personaId ->
-            dao.updateSortOrder(personaId, index)
+        val orderById = orderedIds.withIndex().associate { (index, personaId) -> personaId to index }
+        val updated = dao.getAll().map { entity ->
+            val newOrder = orderById[entity.id]
+            if (newOrder != null) entity.copy(sortOrder = newOrder) else entity
         }
+        // 一次性写回全部新顺序，避免逐条 UPDATE 触发多次中间态列表刷新。
+        dao.upsertAll(updated)
     }
 
     override fun observePersonaState(personaId: String): Flow<PersonaState> =
