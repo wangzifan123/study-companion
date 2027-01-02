@@ -77,8 +77,8 @@ class MainTabPagerTest {
         // 4 个主页面全部预组合（beyondViewportPageCount = 3），点击跨 2–3 页不临时组合目标页
         assertEquals(3, MAIN_TAB_PRECOMPOSE_PAGES)
         assertEquals(MainTab.entries.size - 1, MAIN_TAB_PRECOMPOSE_PAGES)
-        // 固定时长 tween，落在 240–280ms 区间
-        assertTrue(MAIN_TAB_SWITCH_DURATION_MS in 240..280)
+        // 固定时长 tween，约 120ms（极短滑动），落在 110–130ms 区间
+        assertTrue(MAIN_TAB_SWITCH_DURATION_MS in 110..130)
         // 点当前页不动作，点其它页才切换
         assertFalse(shouldSwitchMainTab(currentPage = 1, targetIndex = 1))
         assertTrue(shouldSwitchMainTab(currentPage = 0, targetIndex = 3))

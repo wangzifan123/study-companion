@@ -30,7 +30,6 @@ class SettingsViewModel(
 ) : ViewModel() {
 
     private data class Transient(
-        val lastSyncAt: Long? = null,
         val isSyncing: Boolean = false,
         val isBackupBusy: Boolean = false,
         val backupMessage: String? = null,
@@ -54,7 +53,9 @@ class SettingsViewModel(
         SettingsUiState(
             settings = settings,
             permissions = permissions,
-            lastSyncAt = t.lastSyncAt,
+            lastSyncAt = settings.lastSyncAt,
+            lastSyncImportedCount = settings.lastSyncImportedCount,
+            lastSyncSkippedCount = settings.lastSyncSkippedCount,
             isSyncing = t.isSyncing,
             isBackupBusy = t.isBackupBusy,
             backupMessage = t.backupMessage,
@@ -74,9 +75,20 @@ class SettingsViewModel(
     fun sync() {
         viewModelScope.launch {
             transient.update { it.copy(isSyncing = true, errorMessage = null) }
-            runCatching { repositories.pomodoro.syncFromTomatoToDo() }
-                .onSuccess { result ->
-                    transient.update { it.copy(isSyncing = false, lastSyncAt = result.syncedAt) }
+            runCatching {
+                val result = repositories.pomodoro.syncFromTomatoToDo()
+                val current = repositories.settings.getSettings()
+                repositories.settings.updateSettings(
+                    current.copy(
+                        lastSyncAt = result.syncedAt,
+                        lastSyncImportedCount = result.importedCount.coerceAtLeast(0),
+                        lastSyncSkippedCount = result.skippedCount.coerceAtLeast(0),
+                    ),
+                )
+                result
+            }
+                .onSuccess {
+                    transient.update { it.copy(isSyncing = false) }
                 }
                 .onFailure { error ->
                     transient.update { it.copy(isSyncing = false, errorMessage = error.message) }

@@ -152,6 +152,9 @@ internal data class AppSettingsDto(
     val checkIn: CheckInDto = CheckInDto(),
     val expression: ExpressionDto = ExpressionDto(),
     val recentContextCount: Int = 20,
+    val lastSyncAt: Long? = null,
+    val lastSyncImportedCount: Int? = null,
+    val lastSyncSkippedCount: Int? = null,
 )
 
 /** Pure JSON codec for settings (API key is kept separately, encrypted). */
@@ -199,6 +202,9 @@ object SettingsCodec {
             styleReviewEnabled = expression.styleReviewEnabled,
         ),
         recentContextCount = recentContextCount,
+        lastSyncAt = lastSyncAt,
+        lastSyncImportedCount = lastSyncImportedCount,
+        lastSyncSkippedCount = lastSyncSkippedCount,
     )
 
     private fun AppSettingsDto.toDomain(apiKey: String): AppSettings = AppSettings(
@@ -238,6 +244,9 @@ object SettingsCodec {
             styleReviewEnabled = expression.styleReviewEnabled,
         ),
         recentContextCount = recentContextCount.coerceIn(4, 60),
+        lastSyncAt = lastSyncAt?.takeIf { it > 0L },
+        lastSyncImportedCount = lastSyncImportedCount?.coerceAtLeast(0),
+        lastSyncSkippedCount = lastSyncSkippedCount?.coerceAtLeast(0),
     )
 
     private fun parseTime(raw: String, default: LocalTime): LocalTime =

@@ -53,6 +53,14 @@ class FormattersTest {
     }
 
     @Test
+    fun `sync summary states imported and skipped counts clearly`() {
+        assertEquals("本次新增 3 条专注记录，跳过 2 条已存在", formatSyncSummary(3, 2))
+        assertEquals("本次没有可导入的新记录（跳过 2 条已存在）", formatSyncSummary(0, 2))
+        assertEquals("本次新增 1 条专注记录，跳过 0 条已存在", formatSyncSummary(1, 0))
+        assertEquals("本次没有可导入的新记录（跳过 0 条已存在）", formatSyncSummary(-1, -2))
+    }
+
+    @Test
     fun `enum display names are chinese`() {
         assertEquals("主动关心", MessageKind.PROACTIVE.displayName())
         assertEquals("", MessageKind.CHAT.displayName())

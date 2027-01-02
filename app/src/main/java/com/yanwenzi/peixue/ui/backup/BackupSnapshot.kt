@@ -47,6 +47,9 @@ data class SettingsDto(
     val checkIn: CheckInDto = CheckInDto(),
     val expression: ExpressionSettingsDto = ExpressionSettingsDto(),
     val recentContextCount: Int = 20,
+    val lastSyncAt: Long? = null,
+    val lastSyncImportedCount: Int? = null,
+    val lastSyncSkippedCount: Int? = null,
 )
 
 @Serializable
@@ -297,6 +300,9 @@ fun AppSettings.toDto() = SettingsDto(
         expression.styleReviewEnabled,
     ),
     recentContextCount = recentContextCount,
+    lastSyncAt = lastSyncAt,
+    lastSyncImportedCount = lastSyncImportedCount,
+    lastSyncSkippedCount = lastSyncSkippedCount,
 )
 
 fun Persona.toDto() = PersonaDto(
@@ -469,6 +475,9 @@ fun SettingsDto.toDomain(): AppSettings = AppSettings(
         styleReviewEnabled = expression.styleReviewEnabled,
     ),
     recentContextCount = recentContextCount.coerceIn(1, 100),
+    lastSyncAt = lastSyncAt?.takeIf { it > 0L },
+    lastSyncImportedCount = lastSyncImportedCount?.coerceAtLeast(0),
+    lastSyncSkippedCount = lastSyncSkippedCount?.coerceAtLeast(0),
 )
 
 fun PersonaDto.toDomain(): Persona? {
