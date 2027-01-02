@@ -28,6 +28,9 @@
 - 本机不装模拟器、不做本地构建；本地只做文档/轻量检查。
 - 子代理超时（默认 20 分钟）或卡住 → 回报主控，由主控决定重试 / 拆分 / 询问用户。
 - 合并前必须 CI 通过；合并方式沿用仓库现状（merge commit）。
+- 每次合并/推送 main 后：主控等 Android CI 绿 → 下载 `peixue-debug-apk` artifact → `adb -s <用户设备> install -r` 安装到用户手机；若签名不一致：用 run-as tar 备份数据 → 卸载 → 安装 → 恢复 → 启动。
+- 固定 debug 签名：`keystore/peixue-debug.keystore`（storePassword/keyPassword=android，alias=androiddebugkey），debug 构建类型使用它，保证每次构建签名一致。
+- 豆包新对话默认「本地运行」，派单前需切回「在云端运行」。
 
 ## 5. 已探测的云电脑环境（2027-01-02）
 - Ubuntu 22.04.5 x86_64（内核 6.6.95），2 核 / 3.9 GiB 内存 / 10T 磁盘，工作目录 /home/user/Doubao/chats/<会话 id>。
