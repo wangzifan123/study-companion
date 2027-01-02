@@ -1,6 +1,8 @@
 package com.yanwenzi.peixue.ui.navigation
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -68,5 +70,27 @@ class MainTabPagerTest {
         // 越界夹回 0..3
         assertEquals(0f, personaTabIndicatorPosition(0, -0.3f), 0.0001f)
         assertEquals(3f, personaTabIndicatorPosition(3, 0.3f), 0.0001f)
+    }
+
+    @Test
+    fun `main tab click switch uses fixed tween and precomposes every page`() {
+        // 4 个主页面全部预组合（beyondViewportPageCount = 3），点击跨 2–3 页不临时组合目标页
+        assertEquals(3, MAIN_TAB_PRECOMPOSE_PAGES)
+        assertEquals(MainTab.entries.size - 1, MAIN_TAB_PRECOMPOSE_PAGES)
+        // 固定时长 tween，落在 240–280ms 区间
+        assertTrue(MAIN_TAB_SWITCH_DURATION_MS in 240..280)
+        // 点当前页不动作，点其它页才切换
+        assertFalse(shouldSwitchMainTab(currentPage = 1, targetIndex = 1))
+        assertTrue(shouldSwitchMainTab(currentPage = 0, targetIndex = 3))
+        assertTrue(shouldSwitchMainTab(currentPage = 2, targetIndex = 0))
+    }
+
+    @Test
+    fun `chat push and pop durations and main backdrop shift match qq style`() {
+        assertTrue(CHAT_PUSH_DURATION_MS in 220..260)
+        assertTrue(CHAT_POP_DURATION_MS in 220..260)
+        assertEquals(5, MAIN_BACKDROP_SHIFT_DIVISOR)
+        assertEquals(200, mainBackdropShift(1000))
+        assertEquals(108, mainBackdropShift(540))
     }
 }

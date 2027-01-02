@@ -55,12 +55,26 @@ fun personaTabIndicatorPosition(currentPage: Int, currentPageOffsetFraction: Flo
     return (currentPage + currentPageOffsetFraction).coerceIn(0f, lastIndex)
 }
 
-/**
- * 某个 tab 在连续位置 [position] 下的选中程度（0..1），
+/** 底栏点击切换的固定时长（tween）与预组合页数：4 个主页面全部预组合，点击跨页时不临时组合目标页。 */
+const val MAIN_TAB_SWITCH_DURATION_MS = 260
+val MAIN_TAB_PRECOMPOSE_PAGES: Int get() = MainTab.entries.size - 1
+
+/** 聊天页 QQ 式整页推入 / 推回动画时长，以及主界面退让的宽度比例（1/5）。 */
+const val CHAT_PUSH_DURATION_MS = 260
+const val CHAT_POP_DURATION_MS = 240
+const val MAIN_BACKDROP_SHIFT_DIVISOR = 5
+
+/** 某 tab 在连续位置 [position] 下的选中程度（0..1），
  * 用于图标/文字颜色随手指位置连续插值；位于该 tab 正中时为 1。
  */
 fun mainTabSelectionFraction(position: Float, index: Int): Float =
     (1f - kotlin.math.abs(position - index)).coerceIn(0f, 1f)
+
+/** 点击底栏 tab 时是否需要切换（点当前页不动作）。 */
+fun shouldSwitchMainTab(currentPage: Int, targetIndex: Int): Boolean = currentPage != targetIndex
+
+/** 主界面在聊天页推入时向左退让 / 推回时从左侧回位的位移量。 */
+fun mainBackdropShift(fullWidth: Int): Int = fullWidth / MAIN_BACKDROP_SHIFT_DIVISOR
 
 enum class PersonaTab(val route: String, val label: String) {
     PROFILE("profile", "资料"),

@@ -18,10 +18,13 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -31,6 +34,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.yanwenzi.peixue.domain.model.Persona
 import com.yanwenzi.peixue.domain.repository.AppRepositories
 import com.yanwenzi.peixue.ui.components.MainBottomBar
 import com.yanwenzi.peixue.ui.screens.ChatRoute
@@ -70,6 +74,9 @@ fun PeixueApp(repositories: AppRepositories) {
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val pagerState = rememberPagerState(pageCount = { MainTab.entries.size })
+    // 联系人长按「编辑信息」时把已加载的人格随手带上，编辑页首帧即可直接出表单。
+    var editingPersona by remember { mutableStateOf<Persona?>(null) }
+    val canReturnToFirstTab by remember { derivedStateOf { pagerState.currentPage != 0 } }
 
     // 首次读到的值是 null：避免用默认值（未完成引导）误跳到引导页。
     val settings by repositories.settings.observeSettings()
@@ -98,14 +105,22 @@ fun PeixueApp(repositories: AppRepositories) {
         bottomBar = {
             if (onMainRoute) {
                 MainBottomBar(
-                    position = mainTabIndicatorPosition(
-                        currentPage = pagerState.currentPage,
-                        currentPageOffsetFraction = pagerState.currentPageOffsetFraction,
-                    ),
+                    position = {
+                        mainTabIndicatorPosition(
+                            currentPage = pagerState.currentPage,
+                            currentPageOffsetFraction = pagerState.currentPageOffsetFraction,
+                        )
+                    },
                     onSelect = { index ->
-                        scope.launch {
-                            if (pagerState.currentPage != index) {
-                                pagerState.animateScrollToPage(index)
+                        if (shouldSwitchMainTab(pagerState.currentPage, index)) {
+                            scope.launch {
+                                pagerState.animateScrollToPage(
+                                    page = index,
+                                    animationSpec = tween(
+                                        durationMillis = MAIN_TAB_SWITCH_DURATION_MS,
+                                        easing = FastOutSlowInEasing,
+                                    ),
+                                )
                             }
                         }
                     },
@@ -131,7 +146,29 @@ fun PeixueApp(repositories: AppRepositories) {
                     slideOutHorizontally(tween(180, easing = FastOutSlowInEasing)) { it / 5 } + fadeOut(tween(120))
                 },
             ) {
-                composable(AppRoute.Main.route) {
+                composable(
+                    route = AppRoute.Main.route,
+                    // 去聊天页时主界面向左退让 1/5；其它子页保持原来的淡出。
+                    exitTransition = {
+                        if (targetState.destination.route == AppRoute.Chat.route) {
+                            slideOutHorizontally(
+                                tween(CHAT_PUSH_DURATION_MS, easing = FastOutSlowInEasing),
+                            ) { -mainBackdropShift(it) } + fadeOut(tween(160))
+                        } else {
+                            fadeOut(tween(110))
+                        }
+                    },
+                    // 从聊天页返回时主界面从左侧 1/5 回位，而不是只淡入。
+                    popEnterTransition = {
+                        if (initialState.destination.route == AppRoute.Chat.route) {
+                            slideInHorizontally(
+                                tween(CHAT_PUSH_DURATION_MS, easing = FastOutSlowInEasing),
+                            ) { -mainBackdropShift(it) } + fadeIn(tween(160))
+                        } else {
+                            fadeIn(tween(140))
+                        }
+                    },
+                ) {
                     val factory = remember(repositories) {
                         PeixueViewModelFactory(repositories, permissionInspector, providerStore = providerStore)
                     }
@@ -142,14 +179,23 @@ fun PeixueApp(repositories: AppRepositories) {
                     val settingsViewModel: SettingsViewModel = viewModel(factory = factory)
 
                     // 系统返回键：不在第 0 页（消息）时先回第 0 页，第 0 页才退出应用。
-                    BackHandler(enabled = pagerState.currentPage != 0) {
-                        scope.launch { pagerState.animateScrollToPage(0) }
+                    BackHandler(enabled = canReturnToFirstTab) {
+                        scope.launch {
+                            pagerState.animateScrollToPage(
+                                page = 0,
+                                animationSpec = tween(
+                                    durationMillis = MAIN_TAB_SWITCH_DURATION_MS,
+                                    easing = FastOutSlowInEasing,
+                                ),
+                            )
+                        }
                     }
 
+                    // 4 个主页面全部预组合（beyondViewportPageCount = 3），点击跨页不临时组合目标页。
                     HorizontalPager(
                         state = pagerState,
                         modifier = Modifier.fillMaxSize().padding(padding),
-                        beyondViewportPageCount = 1,
+                        beyondViewportPageCount = MAIN_TAB_PRECOMPOSE_PAGES,
                         key = { page -> MainTab.entries[page].route },
                     ) { page ->
                         when (MainTab.entries[page]) {
@@ -171,7 +217,11 @@ fun PeixueApp(repositories: AppRepositories) {
                                 viewModel = contactsViewModel,
                                 onOpenPersona = { personaId -> navController.navigate(AppRoute.persona(personaId)) },
                                 onCreateCustom = { navController.navigate(CUSTOM_PERSONA_NEW_ROUTE) },
-                                onEditCustom = { personaId -> navController.navigate(AppRoute.customPersonaEdit(personaId)) },
+                                onEditCustom = { personaId ->
+                                    editingPersona = contactsViewModel.state.value.personas
+                                        .firstOrNull { it.id == personaId }
+                                    navController.navigate(AppRoute.customPersonaEdit(personaId))
+                                },
                                 snackbarHostState = snackbarHostState,
                                 modifier = Modifier.fillMaxSize(),
                             )
@@ -186,7 +236,20 @@ fun PeixueApp(repositories: AppRepositories) {
                         }
                     }
                 }
-                composable(AppRoute.Chat.route) {
+                composable(
+                    route = AppRoute.Chat.route,
+                    // QQ 式整页推入：聊天页从右侧整页滑入，退出时整页向右滑回。
+                    enterTransition = {
+                        slideInHorizontally(
+                            tween(CHAT_PUSH_DURATION_MS, easing = FastOutSlowInEasing),
+                        ) { it } + fadeIn(tween(160))
+                    },
+                    popExitTransition = {
+                        slideOutHorizontally(
+                            tween(CHAT_POP_DURATION_MS, easing = FastOutSlowInEasing),
+                        ) { it } + fadeOut(tween(120))
+                    },
+                ) {
                     val factory = remember(repositories) {
                         PeixueViewModelFactory(repositories, permissionInspector, providerStore = providerStore)
                     }
@@ -265,12 +328,14 @@ fun PeixueApp(repositories: AppRepositories) {
                 }
                 composable(CUSTOM_PERSONA_EDIT_ROUTE) { entry ->
                     val personaId = entry.arguments?.getString("personaId").orEmpty()
-                    val factory = remember(repositories, personaId) {
+                    val initialPersona = editingPersona?.takeIf { it.id == personaId }
+                    val factory = remember(repositories, personaId, initialPersona) {
                         PeixueViewModelFactory(
                             repositories,
                             permissionInspector,
                             providerStore = providerStore,
                             draftPersonaId = personaId,
+                            draftPersona = initialPersona,
                         )
                     }
                     val viewModel: CustomPersonaViewModel = viewModel(key = "custom-$personaId", factory = factory)
