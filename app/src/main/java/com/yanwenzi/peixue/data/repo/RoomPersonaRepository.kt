@@ -29,13 +29,26 @@ class RoomPersonaRepository(
             ?: personas.firstOrNull()?.toDomain()
     }
 
+    override suspend fun reorderPersonas(orderedIds: List<String>) {
+        orderedIds.forEachIndexed { index, personaId ->
+            dao.updateSortOrder(personaId, index)
+        }
+    }
+
     override fun observePersonaState(personaId: String): Flow<PersonaState> =
         dao.observeState(personaId).map { it?.toDomain() ?: PersonaState(personaId) }
 
     override suspend fun getPersona(personaId: String): Persona? = dao.getById(personaId)?.toDomain()
 
     override suspend fun upsertPersona(persona: Persona) {
-        dao.upsert(persona.toEntity())
+        val existing = dao.getById(persona.id)
+        // 新建人格排到末尾；编辑已有（含预置）保留原来的排序与 isPreset。
+        val toSave = if (existing == null) {
+            persona.copy(sortOrder = dao.maxSortOrder() + 1)
+        } else {
+            persona
+        }
+        dao.upsert(toSave.toEntity())
         if (dao.getState(persona.id) == null) {
             dao.upsertState(PersonaState(personaId = persona.id).toEntity(todayEpochDay()))
         }
@@ -43,7 +56,7 @@ class RoomPersonaRepository(
 
     override suspend fun deletePersona(personaId: String) {
         val persona = dao.getById(personaId) ?: return
-        require(!persona.isPreset) { "预置人格不能删除" }
+        require(dao.getAll().size > 1) { "至少保留一个人格，不能删除" }
         dao.deleteState(personaId)
         dao.deleteById(personaId)
         val settings = settingsRepository.getSettings()

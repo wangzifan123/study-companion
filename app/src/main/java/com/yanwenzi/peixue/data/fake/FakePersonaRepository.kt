@@ -7,12 +7,21 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 
 class FakePersonaRepository(private val store: FakeStore) : PersonaRepository {
-    override fun observePersonas(): Flow<List<Persona>> = store.personas
+    override fun observePersonas(): Flow<List<Persona>> =
+        store.personas.map { personas -> personas.sortedWith(compareBy({ it.sortOrder }, { it.createdAt })) }
 
     override fun observeActivePersona(): Flow<Persona?> =
         combine(store.personas, store.settings) { personas, settings ->
-            personas.firstOrNull { it.id == settings.activePersonaId } ?: personas.firstOrNull()
+            val sorted = personas.sortedWith(compareBy({ it.sortOrder }, { it.createdAt }))
+            sorted.firstOrNull { it.id == settings.activePersonaId } ?: sorted.firstOrNull()
         }
+
+    override suspend fun reorderPersonas(orderedIds: List<String>) {
+        val updates = orderedIds.withIndex().associate { it.value to it.index }
+        store.personas.value = store.personas.value.map { persona ->
+            updates[persona.id]?.let { persona.copy(sortOrder = it) } ?: persona
+        }
+    }
 
     override fun observePersonaState(personaId: String): Flow<PersonaState> =
         store.personaStates.map { it[personaId] ?: PersonaState(personaId) }
@@ -20,18 +29,29 @@ class FakePersonaRepository(private val store: FakeStore) : PersonaRepository {
     override suspend fun getPersona(personaId: String): Persona? = store.personas.value.firstOrNull { it.id == personaId }
 
     override suspend fun upsertPersona(persona: Persona) {
-        store.personas.value = store.personas.value.filterNot { it.id == persona.id } + persona
+        val current = store.personas.value
+        val existing = current.firstOrNull { it.id == persona.id }
+        val toSave = if (existing == null) {
+            val nextOrder = (current.maxOfOrNull { it.sortOrder } ?: -1) + 1
+            persona.copy(sortOrder = nextOrder)
+        } else {
+            persona
+        }
+        store.personas.value = current.filterNot { it.id == persona.id } + toSave
         if (persona.id !in store.personaStates.value) {
             store.personaStates.value += persona.id to PersonaState(persona.id)
         }
     }
 
     override suspend fun deletePersona(personaId: String) {
-        require(getPersona(personaId)?.isPreset == false) { "Preset personas cannot be deleted" }
-        store.personas.value = store.personas.value.filterNot { it.id == personaId }
+        val current = store.personas.value
+        require(current.any { it.id == personaId }) { "Unknown persona: $personaId" }
+        require(current.size > 1) { "至少保留一个人格，不能删除" }
+        store.personas.value = current.filterNot { it.id == personaId }
         store.personaStates.value -= personaId
         if (store.settings.value.activePersonaId == personaId) {
-            store.settings.value = store.settings.value.copy(activePersonaId = store.personas.value.firstOrNull()?.id)
+            val next = store.personas.value.sortedWith(compareBy({ it.sortOrder }, { it.createdAt })).firstOrNull()?.id
+            store.settings.value = store.settings.value.copy(activePersonaId = next)
         }
     }
 

@@ -26,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -108,17 +109,12 @@ fun ProviderPresetCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            // 圆底与卡片同色，不再用彩色圆底；白底矢量 Logo 改用品牌色 tint 显示。
             Box(
                 modifier = Modifier
                     .size(40.dp)
                     .clip(CircleShape)
-                    .background(
-                        when {
-                            hasLogo -> brandColor ?: MaterialTheme.colorScheme.primary
-                            selected -> MaterialTheme.colorScheme.primary
-                            else -> MaterialTheme.colorScheme.primaryContainer
-                        },
-                    ),
+                    .background(container),
                 contentAlignment = Alignment.Center,
             ) {
                 if (hasLogo) {
@@ -126,6 +122,7 @@ fun ProviderPresetCard(
                         painter = painterResource(item.logoRes),
                         contentDescription = "${item.name} Logo",
                         contentScale = ContentScale.Fit,
+                        colorFilter = ColorFilter.tint(brandColor ?: content),
                         modifier = Modifier.size(26.dp),
                     )
                 } else {
@@ -133,8 +130,7 @@ fun ProviderPresetCard(
                         text = item.name.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "A",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = if (selected) MaterialTheme.colorScheme.onPrimary
-                        else MaterialTheme.colorScheme.onPrimaryContainer,
+                        color = content,
                     )
                 }
             }

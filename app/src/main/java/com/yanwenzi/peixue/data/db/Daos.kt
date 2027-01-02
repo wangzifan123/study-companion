@@ -8,10 +8,10 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface PersonaDao {
-    @Query("SELECT * FROM persona ORDER BY createdAt ASC")
+    @Query("SELECT * FROM persona ORDER BY sortOrder ASC, createdAt ASC")
     fun observeAll(): Flow<List<PersonaEntity>>
 
-    @Query("SELECT * FROM persona ORDER BY createdAt ASC")
+    @Query("SELECT * FROM persona ORDER BY sortOrder ASC, createdAt ASC")
     suspend fun getAll(): List<PersonaEntity>
 
     @Query("SELECT * FROM persona WHERE id = :personaId")
@@ -28,6 +28,12 @@ interface PersonaDao {
 
     @Query("DELETE FROM persona WHERE id = :personaId")
     suspend fun deleteById(personaId: String)
+
+    @Query("UPDATE persona SET sortOrder = :sortOrder WHERE id = :personaId")
+    suspend fun updateSortOrder(personaId: String, sortOrder: Int)
+
+    @Query("SELECT COALESCE(MAX(sortOrder), -1) FROM persona")
+    suspend fun maxSortOrder(): Int
 
     @Query("SELECT * FROM persona_state")
     fun observeStates(): Flow<List<PersonaStateEntity>>

@@ -40,6 +40,7 @@ object PresetPersonas {
         ),
         relationshipEnabled = false,
         createdAt = seededAt,
+        sortOrder = 0,
     )
 
     val mentor = Persona(
@@ -66,6 +67,7 @@ object PresetPersonas {
         ),
         relationshipEnabled = false,
         createdAt = seededAt.plusSeconds(1),
+        sortOrder = 1,
     )
 
     val coach = Persona(
@@ -92,6 +94,7 @@ object PresetPersonas {
         ),
         relationshipEnabled = false,
         createdAt = seededAt.plusSeconds(2),
+        sortOrder = 2,
     )
 
     val all: List<Persona> = listOf(friend, mentor, coach)

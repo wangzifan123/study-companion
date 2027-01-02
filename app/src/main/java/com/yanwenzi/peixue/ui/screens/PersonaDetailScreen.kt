@@ -3,7 +3,14 @@ package com.yanwenzi.peixue.ui.screens
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.Crossfade
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,6 +39,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,7 +59,6 @@ import com.yanwenzi.peixue.ui.components.RelationshipAxis
 import com.yanwenzi.peixue.ui.components.ScreenStatus
 import com.yanwenzi.peixue.ui.components.SectionCard
 import com.yanwenzi.peixue.ui.components.SettingSwitchRow
-import com.yanwenzi.peixue.ui.components.TagChip
 import com.yanwenzi.peixue.ui.dialogs.DiaryEditDialog
 import com.yanwenzi.peixue.ui.dialogs.DreamDetailDialog
 import com.yanwenzi.peixue.ui.dialogs.EmotionLogDialog
@@ -115,42 +122,34 @@ fun PersonaDetailScreen(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Spacer(Modifier.width(8.dp))
-            // 顶栏最右：52dp 圆形头像，点击弹出「更换头像 / 恢复默认头像」。
-            Box {
-                PersonaAvatar(
-                    persona = state.persona,
-                    size = 52.dp,
-                    onClick = { avatarMenuOpen = true },
-                )
-                DropdownMenu(
-                    expanded = avatarMenuOpen,
-                    onDismissRequest = { avatarMenuOpen = false },
-                ) {
-                    DropdownMenuItem(
-                        text = { Text("更换头像") },
-                        onClick = {
-                            avatarMenuOpen = false
-                            onPickAvatar()
-                        },
-                    )
-                    if (!state.persona?.avatarUri.isNullOrBlank()) {
-                        DropdownMenuItem(
-                            text = { Text("恢复默认头像") },
-                            onClick = {
-                                avatarMenuOpen = false
-                                onResetAvatar()
-                            },
-                        )
-                    }
-                }
-            }
         }
         PersonaTabRow(selected = tab, onSelect = onTabChange)
         ScreenStatus(state)
-        Crossfade(targetState = tab, label = "persona-tab") { current ->
+        AnimatedContent(
+            targetState = tab,
+            transitionSpec = {
+                // 按 tab 顺序决定横向方向：往后（资料→记忆→日记→统计）新页从右滑入，往前反向。
+                val forward = targetState.ordinal >= initialState.ordinal
+                val enterSlide = slideInHorizontally(tween(200, easing = FastOutSlowInEasing)) { width ->
+                    if (forward) width else -width
+                }
+                val exitSlide = slideOutHorizontally(tween(200, easing = FastOutSlowInEasing)) { width ->
+                    if (forward) -width else width
+                }
+                (enterSlide + fadeIn(tween(200))) togetherWith (exitSlide + fadeOut(tween(160)))
+            },
+            label = "persona-tab",
+        ) { current ->
             when (current) {
-                PersonaTab.PROFILE -> PersonaProfileTab(state, onToggleRelationship, onOpenRule)
+                PersonaTab.PROFILE -> PersonaProfileTab(
+                    state = state,
+                    onToggleRelationship = onToggleRelationship,
+                    onOpenRule = onOpenRule,
+                    avatarMenuOpen = avatarMenuOpen,
+                    onAvatarMenuOpenChange = { avatarMenuOpen = it },
+                    onPickAvatar = onPickAvatar,
+                    onResetAvatar = onResetAvatar,
+                )
                 PersonaTab.MEMORY -> PersonaMemoryTab(state, onMemoryQueryChange, onAddMemory, onEditMemory, onDeleteMemory)
                 PersonaTab.DIARY -> PersonaDiaryTab(state, onAddDiary, onEditDiary, onOpenDream, onAddEmotion)
                 PersonaTab.STATS -> PersonaStatsTab(state)
@@ -164,6 +163,10 @@ private fun PersonaProfileTab(
     state: PersonaDetailUiState,
     onToggleRelationship: (Boolean) -> Unit,
     onOpenRule: (ExpressionRule) -> Unit,
+    avatarMenuOpen: Boolean,
+    onAvatarMenuOpenChange: (Boolean) -> Unit,
+    onPickAvatar: () -> Unit,
+    onResetAvatar: () -> Unit,
 ) {
     val relationship = state.personaState?.relationship
     val emotion = state.personaState?.emotion
@@ -174,24 +177,64 @@ private fun PersonaProfileTab(
     ) {
         item {
             SectionCard("关系与情绪") {
-                RelationshipAxis(
-                    label = "熟悉",
-                    value = relationship?.familiarity ?: 0.0,
-                    dailyGain = relationship?.dailyFamiliarityGain ?: 0.0,
-                    dailyCap = FAMILIARITY_DAILY_CAP,
-                )
-                RelationshipAxis(
-                    label = "信任",
-                    value = relationship?.trust ?: 0.0,
-                    dailyGain = relationship?.dailyTrustGain ?: 0.0,
-                    dailyCap = TRUST_DAILY_CAP,
-                )
-                RelationshipAxis(
-                    label = "共鸣",
-                    value = relationship?.resonance ?: 0.0,
-                    dailyGain = relationship?.dailyResonanceGain ?: 0.0,
-                    dailyCap = RESONANCE_DAILY_CAP,
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        RelationshipAxis(
+                            label = "熟悉",
+                            value = relationship?.familiarity ?: 0.0,
+                            dailyGain = relationship?.dailyFamiliarityGain ?: 0.0,
+                            dailyCap = FAMILIARITY_DAILY_CAP,
+                        )
+                        RelationshipAxis(
+                            label = "信任",
+                            value = relationship?.trust ?: 0.0,
+                            dailyGain = relationship?.dailyTrustGain ?: 0.0,
+                            dailyCap = TRUST_DAILY_CAP,
+                        )
+                        RelationshipAxis(
+                            label = "共鸣",
+                            value = relationship?.resonance ?: 0.0,
+                            dailyGain = relationship?.dailyResonanceGain ?: 0.0,
+                            dailyCap = RESONANCE_DAILY_CAP,
+                        )
+                    }
+                    // 右侧大头像：点击弹「更换头像 / 恢复默认头像」菜单。
+                    Box {
+                        PersonaAvatar(
+                            persona = state.persona,
+                            size = 88.dp,
+                            onClick = { onAvatarMenuOpenChange(true) },
+                        )
+                        DropdownMenu(
+                            expanded = avatarMenuOpen,
+                            onDismissRequest = { onAvatarMenuOpenChange(false) },
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("更换头像") },
+                                onClick = {
+                                    onAvatarMenuOpenChange(false)
+                                    onPickAvatar()
+                                },
+                            )
+                            if (!state.persona?.avatarUri.isNullOrBlank()) {
+                                DropdownMenuItem(
+                                    text = { Text("恢复默认头像") },
+                                    onClick = {
+                                        onAvatarMenuOpenChange(false)
+                                        onResetAvatar()
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
                 Text(
                     "里程碑：${relationship?.milestone?.displayName() ?: "初识"} · 只影响语气，不锁功能",
                     style = MaterialTheme.typography.bodySmall,
@@ -246,11 +289,6 @@ private fun PersonaProfileTab(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    if (style.catchphrases.isNotEmpty()) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            style.catchphrases.forEach { TagChip(it) }
-                        }
-                    }
                 }
             }
         }
@@ -320,12 +358,14 @@ private fun PersonaProfileTab(
 fun PersonaDetailRoute(
     viewModel: PersonaDetailViewModel,
     tab: PersonaTab,
-    onTabChange: (PersonaTab) -> Unit,
     onBack: () -> Unit,
     snackbarHostState: SnackbarHostState,
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    // tab 改为页内状态：不再 push 新路由，返回键直接回联系人页。
+    var selectedRoute by rememberSaveable { mutableStateOf(tab.route) }
+    val selectedTab = PersonaTab.fromRoute(selectedRoute)
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
 
@@ -350,8 +390,8 @@ fun PersonaDetailRoute(
 
     PersonaDetailScreen(
         state = state,
-        tab = tab,
-        onTabChange = onTabChange,
+        tab = selectedTab,
+        onTabChange = { selectedRoute = it.route },
         onBack = onBack,
         onToggleRelationship = viewModel::toggleRelationship,
         onOpenRule = { reviewingRule = it },

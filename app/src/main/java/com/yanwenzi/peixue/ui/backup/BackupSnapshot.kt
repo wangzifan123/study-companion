@@ -108,6 +108,7 @@ data class PersonaDto(
     val avatarUri: String? = null,
     val relationshipEnabled: Boolean = false,
     val createdAt: String,
+    val sortOrder: Int = 3,
 )
 
 @Serializable
@@ -314,6 +315,7 @@ fun Persona.toDto() = PersonaDto(
     avatarUri = avatarUri,
     relationshipEnabled = relationshipEnabled,
     createdAt = createdAt.toString(),
+    sortOrder = sortOrder,
 )
 
 fun PersonaState.toDto() = PersonaStateDto(
@@ -487,6 +489,7 @@ fun PersonaDto.toDomain(): Persona? {
         avatarUri = avatarUri,
         relationshipEnabled = relationshipEnabled,
         createdAt = createdAt,
+        sortOrder = sortOrder,
     )
 }
 

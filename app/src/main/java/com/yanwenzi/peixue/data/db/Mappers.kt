@@ -144,6 +144,7 @@ internal fun Persona.toEntity(): PersonaEntity {
         avatarUri = avatarUri,
         relationshipEnabled = relationshipEnabled,
         createdAt = createdAt.toEpochMilli(),
+        sortOrder = sortOrder,
     )
 }
 
@@ -166,6 +167,7 @@ internal fun PersonaEntity.toDomain(): Persona {
         avatarUri = avatarUri,
         relationshipEnabled = relationshipEnabled,
         createdAt = Instant.ofEpochMilli(createdAt),
+        sortOrder = sortOrder,
     )
 }
 

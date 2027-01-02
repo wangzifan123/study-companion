@@ -19,6 +19,8 @@ data class PersonaEntity(
     val avatarUri: String?,
     val relationshipEnabled: Boolean,
     val createdAt: Long,
+    /** 联系人列表排序（升序）；旧库由迁移写入 0/1/2/3。 */
+    val sortOrder: Int = 3,
 )
 
 @Entity(tableName = "persona_state")
