@@ -1,9 +1,5 @@
 package com.yanwenzi.peixue.ui.components
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -41,6 +37,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -68,12 +65,14 @@ fun MainScreenHeader(title: String, subtitle: String? = null, modifier: Modifier
 
 /**
  * 底部主 tab 栏：保留 Material 3 NavigationBar 的观感，但选中指示器改成
- * 跟着选中图标滑动的圆角胶囊（animateDpAsState），图标与文字颜色同步过渡（animateColorAsState）。
+ * 跟着手指位置连续移动的圆角胶囊（直接用 pager 位置计算，不做点击后的二次动画），
+ * 图标与文字颜色也按选中程度连续插值。
  */
 @Composable
-fun MainBottomBar(current: MainTab, onSelect: (MainTab) -> Unit) {
+fun MainBottomBar(position: Float, onSelect: (Int) -> Unit) {
     val tabs = MainTab.entries
     val barHeight = 64.dp
+    val clampedPosition = position.coerceIn(0f, (tabs.size - 1).toFloat())
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainer,
         tonalElevation = 3.dp,
@@ -87,38 +86,28 @@ fun MainBottomBar(current: MainTab, onSelect: (MainTab) -> Unit) {
             val itemWidth = maxWidth / tabs.size
             val indicatorWidth = 64.dp.coerceAtMost(itemWidth - 8.dp)
             val indicatorHeight = 32.dp
-            val targetIndex = tabs.indexOf(current).coerceAtLeast(0)
-            val indicatorOffset by animateDpAsState(
-                targetValue = itemWidth * targetIndex + (itemWidth - indicatorWidth) / 2,
-                animationSpec = tween(260, easing = FastOutSlowInEasing),
-                label = "main-tab-indicator-offset",
-            )
-            val indicatorColor by animateColorAsState(
-                targetValue = MaterialTheme.colorScheme.secondaryContainer,
-                animationSpec = tween(220),
-                label = "main-tab-indicator-color",
-            )
+            val indicatorOffset = itemWidth * clampedPosition + (itemWidth - indicatorWidth) / 2
             Box(
                 modifier = Modifier
                     .offset(x = indicatorOffset, y = 8.dp)
                     .size(indicatorWidth, indicatorHeight)
                     .clip(RoundedCornerShape(percent = 50))
-                    .background(indicatorColor),
+                    .background(MaterialTheme.colorScheme.secondaryContainer),
             )
             Row(modifier = Modifier.fillMaxWidth().fillMaxHeight()) {
-                tabs.forEach { tab ->
-                    val selected = current == tab
-                    val tint by animateColorAsState(
-                        targetValue = if (selected) MaterialTheme.colorScheme.onSecondaryContainer
-                        else MaterialTheme.colorScheme.onSurfaceVariant,
-                        animationSpec = tween(220),
-                        label = "main-tab-tint-${tab.name}",
+                tabs.forEachIndexed { index, tab ->
+                    val fraction = com.yanwenzi.peixue.ui.navigation.mainTabSelectionFraction(clampedPosition, index)
+                    val selected = fraction > 0.5f
+                    val tint = lerp(
+                        MaterialTheme.colorScheme.onSurfaceVariant,
+                        MaterialTheme.colorScheme.onSecondaryContainer,
+                        fraction,
                     )
                     Column(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
-                            .clickable(role = Role.Tab, onClick = { onSelect(tab) }),
+                            .clickable(role = Role.Tab, onClick = { onSelect(index) }),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {

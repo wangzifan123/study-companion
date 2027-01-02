@@ -11,10 +11,14 @@ const val PERSONA_DETAIL_ROUTE = "persona/{personaId}/{tab}"
 const val CUSTOM_PERSONA_NEW_ROUTE = "custom-persona"
 const val CUSTOM_PERSONA_EDIT_ROUTE = "custom-persona/{personaId}"
 const val MODEL_SETTINGS_ROUTE = "model-settings"
+const val MAIN_ROUTE = "main"
 
 sealed class AppRoute(val route: String) {
     data object Onboarding : AppRoute("onboarding")
     data object Chat : AppRoute("chat")
+
+    /** 主界面（4 个主 tab 放进 HorizontalPager 的唯一入口）。 */
+    data object Main : AppRoute(MAIN_ROUTE)
     data object Messages : AppRoute(MainTab.MESSAGES.route)
     data object Today : AppRoute(MainTab.TODAY.route)
     data object Contacts : AppRoute(MainTab.CONTACTS.route)
@@ -37,17 +41,20 @@ enum class MainTab(val route: String, val label: String, val icon: ImageVector) 
 fun mainTabIndex(route: String?): Int = MainTab.entries.indexOfFirst { it.route == route }
 
 /**
- * 主 tab 切换动画时长（毫秒），随跨度变长：
- * 相邻 1 格 220ms、跨两格 280ms、跨三格 340ms（距离再大也按 340ms）。
+ * 底栏选中指示器的连续位置（0..3）：由 HorizontalPager 的
+ * currentPage + currentPageOffsetFraction 计算，手指滑动时实时跟手。
  */
-fun mainTabTransitionDurationMillis(fromIndex: Int, toIndex: Int): Int {
-    if (fromIndex < 0 || toIndex < 0) return 220
-    return when (kotlin.math.abs(toIndex - fromIndex)) {
-        0, 1 -> 220
-        2 -> 280
-        else -> 340
-    }
+fun mainTabIndicatorPosition(currentPage: Int, currentPageOffsetFraction: Float): Float {
+    val lastIndex = (MainTab.entries.size - 1).toFloat()
+    return (currentPage + currentPageOffsetFraction).coerceIn(0f, lastIndex)
 }
+
+/**
+ * 某个 tab 在连续位置 [position] 下的选中程度（0..1），
+ * 用于图标/文字颜色随手指位置连续插值；位于该 tab 正中时为 1。
+ */
+fun mainTabSelectionFraction(position: Float, index: Int): Float =
+    (1f - kotlin.math.abs(position - index)).coerceIn(0f, 1f)
 
 enum class PersonaTab(val route: String, val label: String) {
     PROFILE("profile", "资料"),

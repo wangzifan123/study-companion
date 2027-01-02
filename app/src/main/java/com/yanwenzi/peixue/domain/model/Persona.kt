@@ -12,6 +12,8 @@ data class Persona(
     val avatarUri: String? = null,
     val relationshipEnabled: Boolean = false,
     val createdAt: Instant,
+    /** 联系人列表排序（越小越靠前）；旧数据默认 3，预置为 0/1/2。 */
+    val sortOrder: Int = 3,
 )
 
 data class PersonaStyle(

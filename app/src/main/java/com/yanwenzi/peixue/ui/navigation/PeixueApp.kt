@@ -1,8 +1,6 @@
 package com.yanwenzi.peixue.ui.navigation
 
-import androidx.compose.animation.AnimatedContentTransitionScope
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -13,6 +11,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -21,11 +21,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -54,10 +54,12 @@ import com.yanwenzi.peixue.ui.viewmodel.OnboardingViewModel
 import com.yanwenzi.peixue.ui.viewmodel.PeixueViewModelFactory
 import com.yanwenzi.peixue.ui.viewmodel.PersonaDetailViewModel
 import com.yanwenzi.peixue.ui.viewmodel.SettingsViewModel
+import kotlinx.coroutines.launch
 
 /**
- * 导航壳（F1）：底部 4 tab（消息 / 今日 / 联系人 / 设置）。
- * 底部栏只在主 tab 显示；聊天页（从「消息」点头像进入）、模型设置、角色页、引导页和自定义人格页都是全屏页。
+ * 导航壳（F1）：主界面是 NavHost 里的一个入口，内部用 HorizontalPager 承载
+ * 4 个主页面（消息 / 今日 / 联系人 / 设置），支持手指左右滑动切换；
+ * 聊天页、角色页、模型设置、自定义人格、引导页等仍是独立全屏路由，仅主界面显示底栏。
  */
 @Composable
 fun PeixueApp(repositories: AppRepositories) {
@@ -66,13 +68,15 @@ fun PeixueApp(repositories: AppRepositories) {
     val permissionInspector = remember { PermissionInspector(context) }
     val providerStore = remember { DataStoreProviderStore(context) }
     val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val pagerState = rememberPagerState(pageCount = { MainTab.entries.size })
 
     // 首次读到的值是 null：避免用默认值（未完成引导）误跳到引导页。
     val settings by repositories.settings.observeSettings()
         .collectAsStateWithLifecycle(initialValue = null)
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
-    val currentTab = MainTab.entries.firstOrNull { it.route == currentRoute }
+    val onMainRoute = currentRoute == AppRoute.Main.route
 
     // 设置还没读出来时不渲染 NavHost，只铺一层背景色占位，避免冷启动先闪一帧主界面。
     if (settings == null) {
@@ -87,12 +91,26 @@ fun PeixueApp(repositories: AppRepositories) {
     val startRoute = if (settings?.onboarding?.completed == false) {
         AppRoute.Onboarding.route
     } else {
-        AppRoute.Messages.route
+        AppRoute.Main.route
     }
 
     Scaffold(
         bottomBar = {
-            currentTab?.let { tab -> MainBottomBar(tab) { selected -> navController.navigateMainTab(selected) } }
+            if (onMainRoute) {
+                MainBottomBar(
+                    position = mainTabIndicatorPosition(
+                        currentPage = pagerState.currentPage,
+                        currentPageOffsetFraction = pagerState.currentPageOffsetFraction,
+                    ),
+                    onSelect = { index ->
+                        scope.launch {
+                            if (pagerState.currentPage != index) {
+                                pagerState.animateScrollToPage(index)
+                            }
+                        }
+                    },
+                )
+            }
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { padding ->
@@ -113,72 +131,60 @@ fun PeixueApp(repositories: AppRepositories) {
                     slideOutHorizontally(tween(180, easing = FastOutSlowInEasing)) { it / 5 } + fadeOut(tween(120))
                 },
             ) {
-                composable(
-                    AppRoute.Messages.route,
-                    enterTransition = { mainTabEnterTransition() },
-                    exitTransition = { mainTabExitTransition() },
-                ) {
+                composable(AppRoute.Main.route) {
                     val factory = remember(repositories) {
                         PeixueViewModelFactory(repositories, permissionInspector, providerStore = providerStore)
                     }
-                    val viewModel: ConversationListViewModel = viewModel(factory = factory)
-                    ConversationListRoute(
-                        viewModel = viewModel,
-                        onOpenChat = { navController.openChat() },
-                        snackbarHostState = snackbarHostState,
-                        modifier = tabModifier,
-                    )
-                }
-                composable(
-                    AppRoute.Today.route,
-                    enterTransition = { mainTabEnterTransition() },
-                    exitTransition = { mainTabExitTransition() },
-                ) {
-                    val factory = remember(repositories) {
-                        PeixueViewModelFactory(repositories, permissionInspector, providerStore = providerStore)
+                    // ViewModel 挂在主界面这个 NavBackStackEntry 上：页面滑走/去子页再回来都不重建。
+                    val conversationsViewModel: ConversationListViewModel = viewModel(factory = factory)
+                    val messageViewModel: MessageViewModel = viewModel(factory = factory)
+                    val contactsViewModel: ContactsViewModel = viewModel(factory = factory)
+                    val settingsViewModel: SettingsViewModel = viewModel(factory = factory)
+
+                    // 系统返回键：不在第 0 页（消息）时先回第 0 页，第 0 页才退出应用。
+                    BackHandler(enabled = pagerState.currentPage != 0) {
+                        scope.launch { pagerState.animateScrollToPage(0) }
                     }
-                    val viewModel: MessageViewModel = viewModel(factory = factory)
-                    MessageRoute(
-                        viewModel = viewModel,
-                        onOpenChat = { navController.openChat() },
-                        snackbarHostState = snackbarHostState,
-                        modifier = tabModifier,
-                    )
-                }
-                composable(
-                    AppRoute.Contacts.route,
-                    enterTransition = { mainTabEnterTransition() },
-                    exitTransition = { mainTabExitTransition() },
-                ) {
-                    val factory = remember(repositories) {
-                        PeixueViewModelFactory(repositories, permissionInspector, providerStore = providerStore)
+
+                    HorizontalPager(
+                        state = pagerState,
+                        modifier = Modifier.fillMaxSize().padding(padding),
+                        beyondViewportPageCount = 1,
+                        key = { page -> MainTab.entries[page].route },
+                    ) { page ->
+                        when (MainTab.entries[page]) {
+                            MainTab.MESSAGES -> ConversationListRoute(
+                                viewModel = conversationsViewModel,
+                                onOpenChat = { navController.openChat() },
+                                snackbarHostState = snackbarHostState,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+
+                            MainTab.TODAY -> MessageRoute(
+                                viewModel = messageViewModel,
+                                onOpenChat = { navController.openChat() },
+                                snackbarHostState = snackbarHostState,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+
+                            MainTab.CONTACTS -> ContactsRoute(
+                                viewModel = contactsViewModel,
+                                onOpenPersona = { personaId -> navController.navigate(AppRoute.persona(personaId)) },
+                                onCreateCustom = { navController.navigate(CUSTOM_PERSONA_NEW_ROUTE) },
+                                onEditCustom = { personaId -> navController.navigate(AppRoute.customPersonaEdit(personaId)) },
+                                snackbarHostState = snackbarHostState,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+
+                            MainTab.SETTINGS -> SettingsRoute(
+                                viewModel = settingsViewModel,
+                                onOpenModelSettings = { navController.navigate(MODEL_SETTINGS_ROUTE) },
+                                onOpenOnboarding = { navController.navigate(AppRoute.Onboarding.route) },
+                                snackbarHostState = snackbarHostState,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
                     }
-                    val viewModel: ContactsViewModel = viewModel(factory = factory)
-                    ContactsRoute(
-                        viewModel = viewModel,
-                        onOpenPersona = { personaId -> navController.navigate(AppRoute.persona(personaId)) },
-                        onCreateCustom = { navController.navigate(CUSTOM_PERSONA_NEW_ROUTE) },
-                        onEditCustom = { personaId -> navController.navigate(AppRoute.customPersonaEdit(personaId)) },
-                        snackbarHostState = snackbarHostState,
-                        modifier = tabModifier,
-                    )
-                }
-                composable(
-                    AppRoute.Settings.route,
-                    enterTransition = { mainTabEnterTransition() },
-                    exitTransition = { mainTabExitTransition() },
-                ) {
-                    val factory = remember(repositories) {
-                        PeixueViewModelFactory(repositories, permissionInspector, providerStore = providerStore)
-                    }
-                    val viewModel: SettingsViewModel = viewModel(factory = factory)
-                    SettingsRoute(
-                        viewModel = viewModel,
-                        onOpenModelSettings = { navController.navigate(MODEL_SETTINGS_ROUTE) },
-                        onOpenOnboarding = { navController.navigate(AppRoute.Onboarding.route) },
-                        snackbarHostState = snackbarHostState,
-                        modifier = tabModifier,
-                    )
                 }
                 composable(AppRoute.Chat.route) {
                     val factory = remember(repositories) {
@@ -213,7 +219,8 @@ fun PeixueApp(repositories: AppRepositories) {
                     OnboardingRoute(
                         viewModel = viewModel,
                         onDone = {
-                            navController.navigate(AppRoute.Messages.route) {
+                            scope.launch { pagerState.scrollToPage(0) }
+                            navController.navigate(AppRoute.Main.route) {
                                 popUpTo(0) { inclusive = true }
                                 launchSingleTop = true
                             }
@@ -239,9 +246,6 @@ fun PeixueApp(repositories: AppRepositories) {
                     PersonaDetailRoute(
                         viewModel = viewModel,
                         tab = tab,
-                        onTabChange = { selected ->
-                            navController.navigate(AppRoute.persona(personaId, selected)) { launchSingleTop = true }
-                        },
                         onBack = { navController.popBackStack() },
                         snackbarHostState = snackbarHostState,
                         modifier = tabModifier,
@@ -282,41 +286,6 @@ fun PeixueApp(repositories: AppRepositories) {
     }
 }
 
-/**
- * 主 tab 横向滑动方向与时长：
- * 往右 tab（目标序号更大）= 新页从左滑入、旧页向右退出；往左反向。
- * 时长按跨度：1 格 220ms、2 格 280ms、3 格 340ms，叠加淡入淡出。
- */
-private fun AnimatedContentTransitionScope<NavBackStackEntry>.mainTabEnterTransition(): EnterTransition {
-    val from = mainTabIndex(initialState.destination.route)
-    val to = mainTabIndex(targetState.destination.route)
-    if (from < 0 || to < 0 || from == to) return fadeIn(tween(120))
-    val duration = mainTabTransitionDurationMillis(from, to)
-    val forward = to > from
-    return slideInHorizontally(tween(duration, easing = FastOutSlowInEasing)) { width ->
-        if (forward) -width else width
-    } + fadeIn(tween(duration))
-}
-
-private fun AnimatedContentTransitionScope<NavBackStackEntry>.mainTabExitTransition(): ExitTransition {
-    val from = mainTabIndex(initialState.destination.route)
-    val to = mainTabIndex(targetState.destination.route)
-    if (from < 0 || to < 0 || from == to) return fadeOut(tween(120))
-    val duration = mainTabTransitionDurationMillis(from, to)
-    val forward = to > from
-    return slideOutHorizontally(tween(duration, easing = FastOutSlowInEasing)) { width ->
-        if (forward) width else -width
-    } + fadeOut(tween(duration))
-}
-
 private fun NavHostController.openChat() {
     navigate(AppRoute.Chat.route) { launchSingleTop = true }
-}
-
-private fun NavHostController.navigateMainTab(tab: MainTab) {
-    navigate(tab.route) {
-        popUpTo(AppRoute.Messages.route) { saveState = true }
-        launchSingleTop = true
-        restoreState = true
-    }
 }

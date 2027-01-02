@@ -133,16 +133,16 @@ fun SettingsScreen(
             targetState = category,
             transitionSpec = {
                 when {
-                    // 从主页进入二级页：整体自右滑入淡入，旧页快速淡出。
+                    // 从主页进入二级页：轻位移 + 淡入，160ms 内完成，避免大面积内容长时间参与动画。
                     initialState == null && targetState != null ->
-                        (fadeIn(tween(220)) + slideInHorizontally(tween(220, easing = FastOutSlowInEasing)) { it / 4 }) togetherWith fadeOut(tween(90))
+                        (fadeIn(tween(160)) + slideInHorizontally(tween(160, easing = FastOutSlowInEasing)) { it / 8 }) togetherWith fadeOut(tween(80))
 
-                    // 从二级页返回主页：自左滑入淡入，旧页快速淡出。
+                    // 从二级页返回主页：反向轻位移 + 淡入。
                     targetState == null ->
-                        (fadeIn(tween(220)) + slideInHorizontally(tween(220, easing = FastOutSlowInEasing)) { -it / 4 }) togetherWith fadeOut(tween(90))
+                        (fadeIn(tween(160)) + slideInHorizontally(tween(160, easing = FastOutSlowInEasing)) { -it / 8 }) togetherWith fadeOut(tween(80))
 
-                    // 二级页之间：只做交叉淡入淡出。
-                    else -> fadeIn(tween(160)) togetherWith fadeOut(tween(90))
+                    // 二级页之间：只做短交叉淡入淡出。
+                    else -> fadeIn(tween(140)) togetherWith fadeOut(tween(80))
                 }
             },
             label = "settings-category",

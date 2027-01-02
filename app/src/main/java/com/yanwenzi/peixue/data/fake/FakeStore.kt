@@ -23,6 +23,7 @@ class FakeStore(
         systemPrompt = "你是小满，一位真诚、温暖的同龄朋友。监督学习为主，不评判、不逼迫。",
         style = PersonaStyle(tone = "自然、亲切", catchphrases = listOf("我在呢", "先把下一步变小")),
         createdAt = now - Duration.ofDays(30),
+        sortOrder = 0,
     )
     private val mentor = Persona(
         id = "persona-mentor",
@@ -32,6 +33,7 @@ class FakeStore(
         systemPrompt = "你是知夏，一位温柔、有条理的学姐。用清晰的小步骤帮助用户学习。",
         style = PersonaStyle(tone = "温柔、清晰", responseLength = ResponseLength.DETAILED),
         createdAt = now - Duration.ofDays(30),
+        sortOrder = 1,
     )
     private val coach = Persona(
         id = "persona-coach",
@@ -41,6 +43,7 @@ class FakeStore(
         systemPrompt = "你是阿凛，一位说话直接但不羞辱用户的教练。帮助用户诚实面对学习计划。",
         style = PersonaStyle(tone = "直接、利落", responseLength = ResponseLength.SHORT),
         createdAt = now - Duration.ofDays(30),
+        sortOrder = 2,
     )
 
     val personas = MutableStateFlow(listOf(friend, mentor, coach))
