@@ -3,6 +3,7 @@ package com.yanwenzi.peixue.ui.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.yanwenzi.peixue.domain.model.AppSettings
+import com.yanwenzi.peixue.domain.model.AppearanceSettings
 import com.yanwenzi.peixue.domain.model.CheckInSettings
 import com.yanwenzi.peixue.domain.model.ExpressionSettings
 import com.yanwenzi.peixue.domain.model.StudyProfile
@@ -71,6 +72,8 @@ class SettingsViewModel(
     fun updateCheckIn(checkIn: CheckInSettings) = updateSettings { it.copy(checkIn = checkIn) }
 
     fun updateExpression(expression: ExpressionSettings) = updateSettings { it.copy(expression = expression) }
+
+    fun updateAppearance(appearance: AppearanceSettings) = updateSettings { it.copy(appearance = appearance) }
 
     fun sync() {
         viewModelScope.launch {

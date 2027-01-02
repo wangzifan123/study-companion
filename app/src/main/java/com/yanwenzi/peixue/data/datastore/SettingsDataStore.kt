@@ -10,6 +10,8 @@ import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.yanwenzi.peixue.domain.model.ApiSettings
+import com.yanwenzi.peixue.domain.model.AppearanceSettings
+import com.yanwenzi.peixue.domain.model.AppearanceThemeIds
 import com.yanwenzi.peixue.domain.model.AppSettings
 import com.yanwenzi.peixue.domain.model.CheckInMode
 import com.yanwenzi.peixue.domain.model.CheckInSettings
@@ -17,6 +19,7 @@ import com.yanwenzi.peixue.domain.model.ExpressionSettings
 import com.yanwenzi.peixue.domain.model.OnboardingProgress
 import com.yanwenzi.peixue.domain.model.StudyProfile
 import com.yanwenzi.peixue.domain.model.StudySchedule
+import com.yanwenzi.peixue.domain.model.ThemeMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
@@ -143,6 +146,13 @@ internal data class ExpressionDto(
 )
 
 @Serializable
+internal data class AppearanceDto(
+    val themeMode: String = ThemeMode.SYSTEM.name,
+    val themeId: String = AppearanceThemeIds.BLUE,
+    val dynamicColor: Boolean = true,
+)
+
+@Serializable
 internal data class AppSettingsDto(
     val api: ApiSettingsDto = ApiSettingsDto(),
     val activePersonaId: String? = null,
@@ -151,6 +161,7 @@ internal data class AppSettingsDto(
     val studySchedules: List<StudyScheduleDto> = emptyList(),
     val checkIn: CheckInDto = CheckInDto(),
     val expression: ExpressionDto = ExpressionDto(),
+    val appearance: AppearanceDto = AppearanceDto(),
     val recentContextCount: Int = 20,
     val lastSyncAt: Long? = null,
     val lastSyncImportedCount: Int? = null,
@@ -201,6 +212,11 @@ object SettingsCodec {
             payloadChars = expression.payloadChars,
             styleReviewEnabled = expression.styleReviewEnabled,
         ),
+        appearance = AppearanceDto(
+            themeMode = appearance.themeMode.name,
+            themeId = AppearanceThemeIds.normalize(appearance.themeId),
+            dynamicColor = appearance.dynamicColor,
+        ),
         recentContextCount = recentContextCount,
         lastSyncAt = lastSyncAt,
         lastSyncImportedCount = lastSyncImportedCount,
@@ -242,6 +258,11 @@ object SettingsCodec {
             rulesPerTurn = expression.rulesPerTurn.coerceIn(1, 4),
             payloadChars = expression.payloadChars.coerceIn(200, 8000),
             styleReviewEnabled = expression.styleReviewEnabled,
+        ),
+        appearance = AppearanceSettings(
+            themeMode = runCatching { ThemeMode.valueOf(appearance.themeMode) }.getOrDefault(ThemeMode.SYSTEM),
+            themeId = AppearanceThemeIds.normalize(appearance.themeId),
+            dynamicColor = appearance.dynamicColor,
         ),
         recentContextCount = recentContextCount.coerceIn(4, 60),
         lastSyncAt = lastSyncAt?.takeIf { it > 0L },

@@ -1,5 +1,6 @@
 package com.yanwenzi.peixue.ui.screens
 
+import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -8,6 +9,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,6 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -28,6 +31,7 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Shield
@@ -43,6 +47,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -60,6 +65,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -68,6 +75,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.yanwenzi.peixue.BuildConfig
+import com.yanwenzi.peixue.domain.model.AppearanceSettings
 import com.yanwenzi.peixue.domain.model.CheckInMode
 import com.yanwenzi.peixue.domain.model.CheckInSettings
 import com.yanwenzi.peixue.domain.model.ExpressionSettings
@@ -81,6 +89,11 @@ import com.yanwenzi.peixue.ui.components.SettingSwitchRow
 import com.yanwenzi.peixue.ui.components.TagChip
 import com.yanwenzi.peixue.ui.state.SettingsUiState
 import com.yanwenzi.peixue.ui.system.PermissionInspector
+import com.yanwenzi.peixue.ui.theme.AppearancePaletteOptions
+import com.yanwenzi.peixue.ui.theme.DYNAMIC_COLOR_MIN_SDK
+import com.yanwenzi.peixue.ui.theme.ThemeModeOptions
+import com.yanwenzi.peixue.ui.theme.resolveThemeId
+import com.yanwenzi.peixue.ui.theme.shouldUseDynamicColor
 import com.yanwenzi.peixue.ui.util.formatSyncDateTime
 import com.yanwenzi.peixue.ui.util.formatSyncSummary
 import com.yanwenzi.peixue.ui.viewmodel.SettingsViewModel
@@ -96,6 +109,7 @@ private enum class TimeTarget { NEW_START, NEW_END, QUIET_START, QUIET_END }
 /** 设置的二级分类：以后加新功能只需要在这里加一项。 */
 private enum class SettingsCategory(val title: String, val subtitle: String, val icon: ImageVector) {
     MODEL("模型设置", "供应商、密钥与模型", Icons.Filled.AutoAwesome),
+    APPEARANCE("外观", "动态颜色、配色主题、深色模式", Icons.Filled.Palette),
     PERMISSION("权限与同步", "番茄ToDo 读取、通知与立即同步", Icons.Filled.Shield),
     REMINDER("学习提醒", "学习时段与探班节奏", Icons.Filled.Schedule),
     EXPRESSION("表达学习", "从获准会话里学说话方式", Icons.Filled.RecordVoiceOver),
@@ -115,6 +129,7 @@ fun SettingsScreen(
     onSchedulesChange: (List<StudySchedule>) -> Unit = {},
     onCheckInChange: (CheckInSettings) -> Unit = {},
     onExpressionChange: (ExpressionSettings) -> Unit = {},
+    onAppearanceChange: (AppearanceSettings) -> Unit = {},
     onSync: () -> Unit = {},
     onProbeRoot: () -> Unit = {},
     onOpenNotificationListenerSettings: () -> Unit = {},
@@ -184,6 +199,11 @@ fun SettingsScreen(
                                 SettingsCategory.EXPRESSION -> ExpressionSection(
                                     state = state,
                                     onExpressionChange = onExpressionChange,
+                                )
+
+                                SettingsCategory.APPEARANCE -> AppearanceSection(
+                                    state = state,
+                                    onAppearanceChange = onAppearanceChange,
                                 )
 
                                 SettingsCategory.DATA -> DataSection(
@@ -588,6 +608,94 @@ private fun ExpressionSection(state: SettingsUiState, onExpressionChange: (Expre
 }
 
 @Composable
+private fun AppearanceSection(
+    state: SettingsUiState,
+    onAppearanceChange: (AppearanceSettings) -> Unit,
+) {
+    val appearance = state.settings.appearance
+    val dynamicSupported = Build.VERSION.SDK_INT >= DYNAMIC_COLOR_MIN_SDK
+    val dynamicActive = shouldUseDynamicColor(appearance.dynamicColor, Build.VERSION.SDK_INT)
+    val selectedThemeId = resolveThemeId(appearance.themeId)
+
+    LazyColumn(
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item {
+            SectionCard("动态颜色") {
+                SettingSwitchRow(
+                    title = "动态颜色",
+                    description = "跟随系统壁纸取色（Android 12+）",
+                    checked = appearance.dynamicColor && dynamicSupported,
+                    onCheckedChange = { enabled ->
+                        onAppearanceChange(appearance.copy(dynamicColor = enabled))
+                    },
+                    enabled = dynamicSupported,
+                )
+                if (!dynamicSupported) {
+                    Text(
+                        "当前系统版本低于 Android 12，无法使用动态颜色，已使用下方配色主题。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+        item {
+            SectionCard("配色主题") {
+                if (dynamicActive) {
+                    InfoBanner("动态颜色开启时以壁纸取色为准；关闭动态颜色后下方主题才会生效。")
+                }
+                AppearancePaletteOptions.forEach { option ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { onAppearanceChange(appearance.copy(themeId = option.id)) }
+                            .padding(vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(22.dp)
+                                .clip(CircleShape)
+                                .background(Color(option.swatchArgb)),
+                        )
+                        Text(
+                            option.label,
+                            style = MaterialTheme.typography.bodyLarge,
+                            modifier = Modifier.weight(1f),
+                        )
+                        RadioButton(
+                            selected = selectedThemeId == option.id,
+                            onClick = { onAppearanceChange(appearance.copy(themeId = option.id)) },
+                        )
+                    }
+                }
+            }
+        }
+        item {
+            SectionCard("深色模式") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ThemeModeOptions.forEach { (mode, label) ->
+                        FilterChip(
+                            selected = appearance.themeMode == mode,
+                            onClick = { onAppearanceChange(appearance.copy(themeMode = mode)) },
+                            label = { Text(label) },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun DataSection(
     state: SettingsUiState,
     onExportBackup: () -> Unit,
@@ -766,6 +874,7 @@ fun SettingsRoute(
         onSchedulesChange = viewModel::updateSchedules,
         onCheckInChange = viewModel::updateCheckIn,
         onExpressionChange = viewModel::updateExpression,
+        onAppearanceChange = viewModel::updateAppearance,
         onSync = viewModel::sync,
         onProbeRoot = { viewModel.refreshPermissions(probeRoot = true) },
         onOpenNotificationListenerSettings = {

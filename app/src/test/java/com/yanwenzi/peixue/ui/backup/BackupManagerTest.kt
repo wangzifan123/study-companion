@@ -1,6 +1,10 @@
 package com.yanwenzi.peixue.ui.backup
 
 import com.yanwenzi.peixue.data.fake.FakeAppContainer
+import com.yanwenzi.peixue.domain.model.AppSettings
+import com.yanwenzi.peixue.domain.model.AppearanceSettings
+import com.yanwenzi.peixue.domain.model.AppearanceThemeIds
+import com.yanwenzi.peixue.domain.model.ThemeMode
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -11,6 +15,11 @@ import java.time.Instant
 import java.time.LocalDate
 
 class BackupManagerTest {
+
+    private val json = kotlinx.serialization.json.Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+    }
 
     private fun container() = FakeAppContainer(
         today = LocalDate.of(2027, 1, 1),
@@ -99,5 +108,56 @@ class BackupManagerTest {
             repositories.diary.observeEmotionLogs(Instant.EPOCH, Instant.parse("3000-01-01T00:00:00Z")).first().size,
             personas.sumOf { repositories.expression.observeRules(it.id, null).first().size },
         )
+    }
+
+    @Test
+    fun `settings dto round trip keeps appearance fields`() {
+        val appearance = AppearanceSettings(
+            themeMode = ThemeMode.DARK,
+            themeId = AppearanceThemeIds.PURPLE,
+            dynamicColor = false,
+        )
+
+        val restored = AppSettings(appearance = appearance).toDto().toDomain()
+
+        assertEquals(appearance, restored.appearance)
+        assertEquals(ThemeMode.DARK, restored.appearance.themeMode)
+        assertEquals("purple", restored.appearance.themeId)
+        assertFalse(restored.appearance.dynamicColor)
+    }
+
+    @Test
+    fun `legacy backup settings without appearance falls back to default appearance`() {
+        val legacy = """{"api":{}}"""
+        val settings = json.decodeFromString(SettingsDto.serializer(), legacy)
+
+        assertEquals(AppearanceSettingsDto(), settings.appearance)
+        assertEquals(AppearanceSettings(), settings.toDomain().appearance)
+    }
+
+    @Test
+    fun `export then import restores custom appearance and legacy backup defaults it`() = runTest {
+        val container = container()
+        val repositories = container.repositories
+        val manager = BackupManager(repositories)
+        val appearance = AppearanceSettings(
+            themeMode = ThemeMode.LIGHT,
+            themeId = AppearanceThemeIds.ORANGE,
+            dynamicColor = false,
+        )
+        repositories.settings.updateSettings(repositories.settings.getSettings().copy(appearance = appearance))
+
+        val json = manager.exportJson(container.store.now)
+        repositories.settings.updateSettings(AppSettings())
+        assertEquals(AppearanceSettings(), repositories.settings.getSettings().appearance)
+
+        manager.importJson(json)
+        assertEquals(appearance, repositories.settings.getSettings().appearance)
+
+        // 旧备份（settings 里没有 appearance 字段）导入后回退默认外观
+        repositories.settings.updateSettings(AppSettings())
+        val legacyBackup = """{"schema":"peixue-backup","version":1,"exportedAt":"2027-01-01T00:00:00Z","settings":{"api":{}}}"""
+        manager.importJson(legacyBackup)
+        assertEquals(AppearanceSettings(), repositories.settings.getSettings().appearance)
     }
 }

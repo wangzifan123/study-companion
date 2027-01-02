@@ -46,6 +46,7 @@ data class SettingsDto(
     val studySchedules: List<ScheduleDto> = emptyList(),
     val checkIn: CheckInDto = CheckInDto(),
     val expression: ExpressionSettingsDto = ExpressionSettingsDto(),
+    val appearance: AppearanceSettingsDto = AppearanceSettingsDto(),
     val recentContextCount: Int = 20,
     val lastSyncAt: Long? = null,
     val lastSyncImportedCount: Int? = null,
@@ -98,6 +99,13 @@ data class ExpressionSettingsDto(
     val rulesPerTurn: Int = 2,
     val payloadChars: Int = 4000,
     val styleReviewEnabled: Boolean = false,
+)
+
+@Serializable
+data class AppearanceSettingsDto(
+    val themeMode: String = "SYSTEM",
+    val themeId: String = "blue",
+    val dynamicColor: Boolean = true,
 )
 
 @Serializable
@@ -299,6 +307,11 @@ fun AppSettings.toDto() = SettingsDto(
         expression.payloadChars,
         expression.styleReviewEnabled,
     ),
+    appearance = AppearanceSettingsDto(
+        themeMode = appearance.themeMode.name,
+        themeId = AppearanceThemeIds.normalize(appearance.themeId),
+        dynamicColor = appearance.dynamicColor,
+    ),
     recentContextCount = recentContextCount,
     lastSyncAt = lastSyncAt,
     lastSyncImportedCount = lastSyncImportedCount,
@@ -473,6 +486,11 @@ fun SettingsDto.toDomain(): AppSettings = AppSettings(
         rulesPerTurn = expression.rulesPerTurn.coerceIn(0, 10),
         payloadChars = expression.payloadChars.coerceIn(0, 20_000),
         styleReviewEnabled = expression.styleReviewEnabled,
+    ),
+    appearance = AppearanceSettings(
+        themeMode = runCatching { ThemeMode.valueOf(appearance.themeMode) }.getOrDefault(ThemeMode.SYSTEM),
+        themeId = AppearanceThemeIds.normalize(appearance.themeId),
+        dynamicColor = appearance.dynamicColor,
     ),
     recentContextCount = recentContextCount.coerceIn(1, 100),
     lastSyncAt = lastSyncAt?.takeIf { it > 0L },
