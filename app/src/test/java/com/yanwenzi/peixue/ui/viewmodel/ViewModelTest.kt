@@ -9,6 +9,7 @@ import com.yanwenzi.peixue.domain.model.Attachment
 import com.yanwenzi.peixue.domain.model.ExpressionReviewAction
 import com.yanwenzi.peixue.domain.model.ExpressionRuleState
 import com.yanwenzi.peixue.domain.model.MemoryLevel
+import com.yanwenzi.peixue.domain.model.MessageRole
 import com.yanwenzi.peixue.domain.model.SyncResult
 import com.yanwenzi.peixue.domain.model.TaskStatus
 import com.yanwenzi.peixue.domain.repository.PomodoroRepository
@@ -222,14 +223,22 @@ class ViewModelTest {
     }
 
     @Test
-    fun `conversation list has one row per persona and opens chat`() = vmTest {
+    fun `conversation list exposes assistant messages and keeps the active conversation`() = vmTest {
         val container = container()
         val viewModel = ConversationListViewModel(container.repositories)
         val personas = container.repositories.persona.observePersonas().first()
+        val allMessages = container.repositories.chat.observeMessages().first()
+        val expectedAi = allMessages
+            .filter { it.role == MessageRole.ASSISTANT }
+            .sortedByDescending { it.createdAt }
 
-        val state = viewModel.state.first { it.conversations.size == personas.size }
-        assertEquals(personas.size, state.conversations.size)
-        assertTrue(state.conversations.any { it.isActive })
+        val state = viewModel.state.first {
+            it.conversations.size == personas.size && it.aiMessages.size == expectedAi.size
+        }
+        assertEquals(expectedAi.map { it.id }, state.aiMessages.map { it.id })
+        assertTrue(state.aiMessages.all { it.role == MessageRole.ASSISTANT })
+        assertTrue(state.aiMessages.zipWithNext().all { (a, b) -> !a.createdAt.isBefore(b.createdAt) })
+        assertEquals(1, state.conversations.count { it.isActive })
 
         var opened = false
         viewModel.open("persona-mentor") { opened = true }
@@ -237,6 +246,7 @@ class ViewModelTest {
         assertTrue(opened)
         val after = viewModel.state.first { it.conversations.firstOrNull { row -> row.isActive }?.persona?.id == "persona-mentor" }
         assertEquals("persona-mentor", after.conversations.first { it.isActive }.persona.id)
+        assertEquals(1, after.conversations.count { it.isActive })
     }
 
     @Test

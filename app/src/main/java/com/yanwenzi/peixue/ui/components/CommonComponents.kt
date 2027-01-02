@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -65,8 +66,29 @@ fun MainScreenHeader(title: String, subtitle: String? = null, modifier: Modifier
     }
 }
 
+/** 主界面底栏浮岛尺寸：高 64dp、左右各留 16dp、离屏底 12dp、四角 24dp 大圆角。 */
+val MAIN_BOTTOM_BAR_HEIGHT = 64.dp
+val MAIN_BOTTOM_BAR_HORIZONTAL_MARGIN = 16.dp
+val MAIN_BOTTOM_BAR_BOTTOM_MARGIN = 12.dp
+val MAIN_BOTTOM_BAR_CORNER_RADIUS = 24.dp
+
+/** 主界面列表内容在浮岛之上额外留出的余量，保证最后一项能完整滚出、不被浮岛挡住。 */
+val MAIN_CONTENT_BOTTOM_GAP = 20.dp
+
 /**
- * 底部主 tab 栏：保留 Material 3 NavigationBar 的观感，但选中指示器改成
+ * 主界面可滚动列表的底部留白：浮岛高度 + 离底边距 + 余量 + 系统导航栏高度。
+ * 仅用于主界面（内容会延伸到浮岛下方）；子页面仍走 Scaffold 的 padding。
+ */
+fun mainContentBottomPadding(navigationBarHeight: Dp): Dp =
+    MAIN_BOTTOM_BAR_HEIGHT + MAIN_BOTTOM_BAR_BOTTOM_MARGIN + MAIN_CONTENT_BOTTOM_GAP + navigationBarHeight
+
+@Composable
+fun rememberMainContentBottomPadding(): Dp =
+    mainContentBottomPadding(WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding())
+
+/**
+ * 底部主 tab 浮岛：全宽悬浮、不与屏幕边缘接触，页面内容可以从它下方滚过。
+ * 保留 Material 3 NavigationBar 的观感，但选中指示器改成
  * 跟着手指位置连续移动的圆角胶囊（直接用 pager 位置计算，不做点击后的二次动画），
  * 图标与文字颜色也按选中程度连续插值。
  *
@@ -76,44 +98,57 @@ fun MainScreenHeader(title: String, subtitle: String? = null, modifier: Modifier
 @Composable
 fun MainBottomBar(position: () -> Float, onSelect: (Int) -> Unit) {
     val tabs = MainTab.entries
-    val barHeight = 64.dp
+    val barHeight = MAIN_BOTTOM_BAR_HEIGHT
     val lastIndex = (tabs.size - 1).toFloat()
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        tonalElevation = 3.dp,
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .windowInsetsPadding(WindowInsets.navigationBars)
+            .padding(
+                start = MAIN_BOTTOM_BAR_HORIZONTAL_MARGIN,
+                end = MAIN_BOTTOM_BAR_HORIZONTAL_MARGIN,
+                bottom = MAIN_BOTTOM_BAR_BOTTOM_MARGIN,
+            ),
     ) {
-        BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.navigationBars)
-                .height(barHeight),
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(MAIN_BOTTOM_BAR_CORNER_RADIUS),
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            tonalElevation = 3.dp,
+            shadowElevation = 8.dp,
         ) {
-            val itemWidth = maxWidth / tabs.size
-            val indicatorWidth = 64.dp.coerceAtMost(itemWidth - 8.dp)
-            val indicatorHeight = 32.dp
-            Box(
+            BoxWithConstraints(
                 modifier = Modifier
-                    .offset {
-                        val clampedPosition = position().coerceIn(0f, lastIndex)
-                        val indicatorOffset = itemWidth * clampedPosition + (itemWidth - indicatorWidth) / 2
-                        IntOffset(indicatorOffset.roundToPx(), 8.dp.roundToPx())
+                    .fillMaxWidth()
+                    .height(barHeight),
+            ) {
+                val itemWidth = maxWidth / tabs.size
+                val indicatorWidth = 64.dp.coerceAtMost(itemWidth - 8.dp)
+                val indicatorHeight = 32.dp
+                Box(
+                    modifier = Modifier
+                        .offset {
+                            val clampedPosition = position().coerceIn(0f, lastIndex)
+                            val indicatorOffset = itemWidth * clampedPosition + (itemWidth - indicatorWidth) / 2
+                            IntOffset(indicatorOffset.roundToPx(), 8.dp.roundToPx())
+                        }
+                        .size(indicatorWidth, indicatorHeight)
+                        .clip(RoundedCornerShape(percent = 50))
+                        .background(MaterialTheme.colorScheme.secondaryContainer),
+                )
+                Row(modifier = Modifier.fillMaxWidth().fillMaxHeight()) {
+                    tabs.forEachIndexed { index, tab ->
+                        MainBottomBarItem(
+                            tab = tab,
+                            index = index,
+                            lastIndex = lastIndex,
+                            indicatorWidth = indicatorWidth,
+                            indicatorHeight = indicatorHeight,
+                            position = position,
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                            onClick = { onSelect(index) },
+                        )
                     }
-                    .size(indicatorWidth, indicatorHeight)
-                    .clip(RoundedCornerShape(percent = 50))
-                    .background(MaterialTheme.colorScheme.secondaryContainer),
-            )
-            Row(modifier = Modifier.fillMaxWidth().fillMaxHeight()) {
-                tabs.forEachIndexed { index, tab ->
-                    MainBottomBarItem(
-                        tab = tab,
-                        index = index,
-                        lastIndex = lastIndex,
-                        indicatorWidth = indicatorWidth,
-                        indicatorHeight = indicatorHeight,
-                        position = position,
-                        modifier = Modifier.weight(1f).fillMaxHeight(),
-                        onClick = { onSelect(index) },
-                    )
                 }
             }
         }

@@ -107,4 +107,15 @@ class UiStateTest {
             PermissionUiState(rootGranted = true, notificationAccessGranted = true, postNotificationsGranted = true).allGranted,
         )
     }
+
+    @Test
+    fun `conversation state carries assistant messages for the message page timeline`() {
+        val now = Instant.parse("2027-01-01T03:00:00Z")
+        val assistant = Message("m1", "p", MessageRole.ASSISTANT, "该休息一下了", now)
+        val state = ConversationUiState(aiMessages = listOf(assistant))
+
+        assertEquals(listOf(assistant), state.aiMessages)
+        assertTrue(state.conversations.isEmpty())
+        assertTrue(ConversationUiState().aiMessages.isEmpty())
+    }
 }

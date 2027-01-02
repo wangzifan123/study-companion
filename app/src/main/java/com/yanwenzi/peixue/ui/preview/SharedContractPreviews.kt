@@ -158,6 +158,9 @@ private object PreviewData {
                 isActive = persona.id == activePersona.id,
             )
         },
+        aiMessages = store.messages.value
+            .filter { it.role == MessageRole.ASSISTANT }
+            .sortedByDescending { it.createdAt },
     )
 
     val modelSettings = ModelSettingsUiState(

@@ -2,6 +2,7 @@ package com.yanwenzi.peixue.ui.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.yanwenzi.peixue.domain.model.MessageRole
 import com.yanwenzi.peixue.domain.repository.AppRepositories
 import com.yanwenzi.peixue.ui.state.ConversationItem
 import com.yanwenzi.peixue.ui.state.ConversationUiState
@@ -30,6 +31,9 @@ class ConversationListViewModel(private val repositories: AppRepositories) : Vie
                     isActive = persona.id == settings.activePersonaId,
                 )
             },
+            aiMessages = messages
+                .filter { it.role == MessageRole.ASSISTANT }
+                .sortedByDescending { it.createdAt },
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ConversationUiState(isLoading = true))
 

@@ -60,6 +60,7 @@ import com.yanwenzi.peixue.ui.components.MainScreenHeader
 import com.yanwenzi.peixue.ui.components.PersonaAvatar
 import com.yanwenzi.peixue.ui.components.ScreenStatus
 import com.yanwenzi.peixue.ui.components.TagChip
+import com.yanwenzi.peixue.ui.components.rememberMainContentBottomPadding
 import com.yanwenzi.peixue.ui.state.ContactsUiState
 import com.yanwenzi.peixue.ui.util.computeSlotCenters
 import com.yanwenzi.peixue.ui.util.displayName
@@ -155,9 +156,10 @@ fun ContactsScreen(
         }
     } ?: 0f
 
+    val bottomPadding = rememberMainContentBottomPadding()
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 24.dp),
+        contentPadding = PaddingValues(bottom = bottomPadding),
         verticalArrangement = Arrangement.spacedBy(CardSpacing),
     ) {
         item { MainScreenHeader("联系人") }
