@@ -38,6 +38,80 @@ data class ProviderState(
     val active: ApiProvider? get() = providers.firstOrNull { it.id == activeId }
 }
 
+/**
+ * 归一化 Base URL 用于供应商匹配：trim、去掉末尾的 `/`、去掉尾部 `/v1`、host 小写。
+ * 这样 `https://api.deepseek.com` 与 `https://api.deepseek.com/v1/` 会得到同一个 key。
+ */
+fun providerUrlKey(url: String): String {
+    val trimmed = url.trim().trimEnd('/')
+    if (trimmed.isEmpty()) return ""
+    val schemeEnd = trimmed.indexOf("://")
+    val scheme: String
+    val rest: String
+    if (schemeEnd >= 0) {
+        scheme = trimmed.substring(0, schemeEnd).lowercase()
+        rest = trimmed.substring(schemeEnd + 3)
+    } else {
+        scheme = ""
+        rest = trimmed
+    }
+    val pathStart = rest.indexOf('/')
+    val authority = (if (pathStart >= 0) rest.substring(0, pathStart) else rest).lowercase()
+    var path = if (pathStart >= 0) rest.substring(pathStart) else ""
+    path = path.trimEnd('/')
+    if (path.endsWith("/v1")) path = path.removeSuffix("/v1").trimEnd('/')
+    return buildString {
+        if (scheme.isNotEmpty()) append(scheme).append("://")
+        append(authority)
+        append(path)
+    }
+}
+
+/**
+ * 载入时去重：同一个 [providerUrlKey] 的供应商保留信息最完整的一条
+ * （优先有 API Key、已启用、可选模型更多），其余条目的空字段补到保留项上，
+ * 重复项（尤其没有 Key 的）直接丢弃，activeId 指向保留项。
+ */
+fun dedupeProviders(state: ProviderState): ProviderState {
+    if (state.providers.size <= 1) return state
+    val groups = LinkedHashMap<String, MutableList<ApiProvider>>()
+    state.providers.forEachIndexed { index, provider ->
+        val key = providerUrlKey(provider.baseUrl).takeIf { it.isNotEmpty() } ?: "blank:${provider.id}:$index"
+        groups.getOrPut(key) { mutableListOf() }.add(provider)
+    }
+    val keptIds = mutableMapOf<String, String>()
+    val mergedProviders = ArrayList<ApiProvider>(groups.size)
+    var activeId = state.activeId
+    groups.values.forEach { group ->
+        val keeper = group.maxWithOrNull(
+            compareBy<ApiProvider>(
+                { it.apiKey.isNotBlank() },
+                { it.id == state.activeId },
+                { it.models.size },
+                { it.model.isNotBlank() },
+            ),
+        ) ?: return@forEach
+        var merged = keeper
+        group.forEach { other ->
+            if (other.id == keeper.id) return@forEach
+            keptIds[other.id] = keeper.id
+            merged = merged.copy(
+                name = merged.name.ifBlank { other.name },
+                apiKey = merged.apiKey.ifBlank { other.apiKey },
+                model = merged.model.ifBlank { other.model },
+                visionModel = merged.visionModel?.takeIf { it.isNotBlank() } ?: other.visionModel?.takeIf { it.isNotBlank() },
+                embeddingModel = merged.embeddingModel?.takeIf { it.isNotBlank() }
+                    ?: other.embeddingModel?.takeIf { it.isNotBlank() },
+                models = if (merged.models.isEmpty()) other.models else (merged.models + other.models).distinct(),
+            )
+        }
+        if (group.any { it.id == state.activeId }) activeId = keeper.id
+        mergedProviders += merged
+    }
+    val remappedActive = activeId?.let { keptIds[it] ?: it }
+    return state.copy(providers = mergedProviders, activeId = remappedActive)
+}
+
 interface ProviderStore {
     val state: Flow<ProviderState>
     suspend fun update(transform: (ProviderState) -> ProviderState)

@@ -144,6 +144,8 @@ data class ModelSettingsUiState(
     val isTesting: Boolean = false,
     val message: String? = null,
     val testPassed: Boolean? = null,
+    /** 是否已经收到过供应商存储的首帧；首帧前不显示空列表提示，避免闪一帧。 */
+    val isLoaded: Boolean = false,
     override val isLoading: Boolean = false,
     override val errorMessage: String? = null,
 ) : ScreenUiState {
