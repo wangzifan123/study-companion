@@ -10,6 +10,7 @@ data class AppSettings(
     val studySchedules: List<StudySchedule> = emptyList(),
     val checkIn: CheckInSettings = CheckInSettings(),
     val expression: ExpressionSettings = ExpressionSettings(),
+    val appearance: AppearanceSettings = AppearanceSettings(),
     val recentContextCount: Int = 20,
     /** 最近一次番茄ToDo 同步的结果（持久化，重启后仍可展示同步了什么）。 */
     val lastSyncAt: Long? = null,

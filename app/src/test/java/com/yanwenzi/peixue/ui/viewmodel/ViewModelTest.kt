@@ -2,6 +2,9 @@ package com.yanwenzi.peixue.ui.viewmodel
 
 import com.yanwenzi.peixue.data.fake.FakeAppContainer
 import com.yanwenzi.peixue.domain.model.ApiSettings
+import com.yanwenzi.peixue.domain.model.AppearanceSettings
+import com.yanwenzi.peixue.domain.model.AppearanceThemeIds
+import com.yanwenzi.peixue.domain.model.ThemeMode
 import com.yanwenzi.peixue.domain.model.Attachment
 import com.yanwenzi.peixue.domain.model.ExpressionReviewAction
 import com.yanwenzi.peixue.domain.model.ExpressionRuleState
@@ -310,5 +313,25 @@ class ViewModelTest {
         assertEquals(memoriesBefore, container.repositories.memory.observeMemories().first().size)
         val state = viewModel.state.first { it.backupMessage?.contains("已导入") == true }
         assertFalse(state.isBackupBusy)
+    }
+
+    @Test
+    fun `settings update appearance persists and reaches ui state`() = vmTest {
+        val container = container()
+        val viewModel = SettingsViewModel(container.repositories, null)
+        val appearance = AppearanceSettings(
+            themeMode = ThemeMode.DARK,
+            themeId = AppearanceThemeIds.ORANGE,
+            dynamicColor = false,
+        )
+
+        viewModel.updateAppearance(appearance)
+        advanceUntilIdle()
+
+        assertEquals(appearance, container.repositories.settings.getSettings().appearance)
+        val state = viewModel.state.first { it.settings.appearance == appearance }
+        assertEquals(ThemeMode.DARK, state.settings.appearance.themeMode)
+        assertEquals("orange", state.settings.appearance.themeId)
+        assertFalse(state.settings.appearance.dynamicColor)
     }
 }
